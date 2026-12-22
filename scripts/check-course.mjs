@@ -4,7 +4,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const jsFiles = ["course-data.js", "drafts.js", "editor-caret.js", "app.js"];
+const jsFiles = ["course-data.js", "visualizer.js", "drafts.js", "editor-caret.js", "app.js"];
 
 for (const file of jsFiles) {
   const src = fs.readFileSync(path.join(root, file), "utf8");
@@ -21,6 +21,7 @@ if (!Array.isArray(lessons) || lessons.length !== 28) {
 }
 
 let totalCases = 0;
+let fixChapters = 0;
 lessons.forEach((l, idx) => {
   if (l.id !== idx + 1) throw new Error(`Lesson ${idx} has non-sequential id ${l.id}`);
   if (!l.title || !l.hint || !l.think?.question || !l.think?.answer) {
@@ -35,13 +36,13 @@ lessons.forEach((l, idx) => {
   if (!Array.isArray(l.testCases) || l.testCases.length === 0) {
     throw new Error(`Lesson ${l.id} missing testCases`);
   }
+  if (l.challengeType === "fix") fixChapters++;
   totalCases += l.testCases.length;
 });
 
-// Check CSS hygiene
 const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
 if (/text-wrap:\s*(pretty|balance)/.test(css)) {
   throw new Error("CSS contains forbidden text-wrap: pretty/balance");
 }
 
-console.log(`Course check passed: ${lessons.length} lessons, ${totalCases} test cases across 6 stages.`);
+console.log(`Course check passed: ${lessons.length} lessons (${fixChapters} Rustlings fix challenges), ${totalCases} test cases.`);

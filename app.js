@@ -15,20 +15,171 @@
     .map((group) => ({ ...group, lessons: lessons.filter((l) => l.stage === group.stage) }))
     .filter((group) => group.lessons.length > 0);
 
-  const progressStorageKey = "rust-forge-progress-v1";
+  const progressStorageKey = "rust-forge-progress-v2";
   const resetStorageKey = "rust-forge-reset-v1";
   const themeStorageKey = "rust-forge-theme";
-  const railStorageKey = "rust-forge-rail";
   const lastLessonStorageKey = "rust-forge-last-lesson";
+  const splitStorageKey = "rust-forge-split";
+  const sandboxStorageKey = "rust-forge-sandbox-code";
 
   const playgroundExecuteUrl = "https://play.rust-lang.org/execute";
   const playgroundFormatUrl = "https://play.rust-lang.org/format";
+  const playgroundClippyUrl = "https://play.rust-lang.org/clippy";
   const rustEdition = "2024";
   const executionTimeoutMs = 45_000;
 
   const defaultSources = [
     { title: "The Rust Programming Language", url: "https://doc.rust-lang.org/book/" },
     { title: "Rust Standard Library Docs", url: "https://doc.rust-lang.org/std/" }
+  ];
+
+  const SANDBOX_TEMPLATES = [
+    {
+      id: "ownership",
+      label: "所有权与借用",
+      code: `fn inspect(label: &str, data: &[i32]) {
+    println!("{label}: {data:?} (len={})", data.len());
+}
+
+fn boost(data: &mut [i32], delta: i32) {
+    for x in data.iter_mut() {
+        *x += delta;
+    }
+}
+
+fn main() {
+    let mut scores = vec![72, 85, 91];
+    inspect("原始分数", &scores);
+    boost(&mut scores, 5);
+    inspect("加分之后", &scores);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn boost_updates_in_place() {
+        let mut xs = vec![10, 20];
+        boost(&mut xs, 3);
+        assert_eq!(xs, vec![13, 23]);
+    }
+}
+`
+    },
+    {
+      id: "state_machine",
+      label: "枚举状态机",
+      code: `#[derive(Debug, PartialEq)]
+enum OrderState {
+    Draft,
+    Paid { amount: u32 },
+    Shipped { tracking: String },
+}
+
+impl OrderState {
+    fn pay(self, amount: u32) -> Result<Self, &'static str> {
+        match self {
+            Self::Draft if amount > 0 => Ok(Self::Paid { amount }),
+            Self::Draft => Err("金额必须大于 0"),
+            _ => Err("当前状态不可重复支付"),
+        }
+    }
+
+    fn ship(self, code: &str) -> Result<Self, &'static str> {
+        match self {
+            Self::Paid { .. } => Ok(Self::Shipped { tracking: code.to_string() }),
+            _ => Err("仅已支付订单可发货"),
+        }
+    }
+}
+
+fn main() -> Result<(), &'static str> {
+    let order = OrderState::Draft.pay(199)?.ship("RF-2026-001")?;
+    println!("订单状态: {order:?}");
+    Ok(())
+}
+`
+    },
+    {
+      id: "iterators",
+      label: "迭代器管线",
+      code: `use std::collections::BTreeMap;
+
+fn main() {
+    let raw = ["rust:95", "go:88", "rust:100", "invalid", "c++:90"];
+    let mut totals: BTreeMap<&str, (u32, u32)> = BTreeMap::new();
+
+    for (lang, score) in raw
+        .iter()
+        .filter_map(|s| s.split_once(':'))
+        .filter_map(|(k, v)| v.parse::<u32>().ok().map(|n| (k, n)))
+    {
+        let entry = totals.entry(lang).or_insert((0, 0));
+        entry.0 += score;
+        entry.1 += 1;
+    }
+
+    for (lang, (sum, count)) in &totals {
+        println!("{lang:<6} avg = {:.1}", f64::from(*sum) / f64::from(*count));
+    }
+}
+`
+    },
+    {
+      id: "smart_ptr",
+      label: "Rc<RefCell>",
+      code: `use std::cell::RefCell;
+use std::rc::Rc;
+
+fn main() {
+    let shared_log = Rc::new(RefCell::new(Vec::<String>::new()));
+    let worker_a = Rc::clone(&shared_log);
+    let worker_b = Rc::clone(&shared_log);
+
+    worker_a.borrow_mut().push(String::from("worker A connected"));
+    worker_b.borrow_mut().push(String::from("worker B committed"));
+
+    println!("strong count = {}", Rc::strong_count(&shared_log));
+    println!("entries = {:?}", shared_log.borrow());
+}
+`
+    },
+    {
+      id: "concurrency",
+      label: "多线程 mpsc",
+      code: `use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    let jobs = vec![vec![1, 2, 3, 4], vec![10, 20, 30], vec![100, 200]];
+
+    for (idx, chunk) in jobs.into_iter().enumerate() {
+        let sender = tx.clone();
+        thread::spawn(move || {
+            let subtotal: i32 = chunk.into_iter().sum();
+            sender.send((idx, subtotal)).unwrap();
+        });
+    }
+    drop(tx);
+
+    let mut total = 0;
+    for (idx, subtotal) in rx {
+        println!("worker #{idx} => {subtotal}");
+        total += subtotal;
+    }
+    println!("grand total = {total}");
+}
+`
+    },
+    {
+      id: "blank",
+      label: "空白模板",
+      code: `fn main() {
+    println!("Hello from Rust Forge!");
+}
+`
+    }
   ];
 
   const RUST_CHEATSHEET = [
@@ -156,7 +307,6 @@
       title: "泛型约束与 Trait 对象多态",
       code: [
         "trait Priceable { fn price(&self) -> u32; }",
-        "fn max_of<T: PartialOrd>(xs: &[T]) -> Option<&T> { xs.iter().max_by(|a,b| a.partial_cmp(b).unwrap()) }",
         "fn total(items: &[&dyn Priceable]) -> u32 {",
         "    items.iter().map(|i| i.price()).sum()",
         "}"
@@ -169,7 +319,7 @@
       title: "生命周期标注与 Box / Rc / RefCell",
       code: [
         "fn longest<'a>(x: &'a str, y: &'a str) -> &'a str {",
-        "    if x.len() >= y.len() { x } else { y }",
+        "    if x.chars().count() >= y.chars().count() { x } else { y }",
         "}",
         "let shared = Rc::new(RefCell::new(Vec::<String>::new()));",
         'shared.borrow_mut().push("ok".into());'
@@ -192,19 +342,41 @@
   ];
 
   // DOM References
+  const modeSwitch = document.querySelector("#modeSwitch");
+  const modeThumb = document.querySelector("#modeThumb");
+  const chapterNavGroup = document.querySelector("#chapterNavGroup");
+  const chapterTrigger = document.querySelector("#chapterTrigger");
+  const chapterTriggerNum = document.querySelector("#chapterTriggerNum");
+  const chapterTriggerTitle = document.querySelector("#chapterTriggerTitle");
+  const prevChapterBtn = document.querySelector("#prevChapterBtn");
+  const nextChapterBtn = document.querySelector("#nextChapterBtn");
+  const chapterPopover = document.querySelector("#chapterPopover");
   const levelList = document.querySelector("#levelList");
+
+  const studyGrid = document.querySelector("#studyGrid");
+  const paneSplitter = document.querySelector("#paneSplitter");
   const lessonArticle = document.querySelector("#lessonArticle");
   const lessonColumn = document.querySelector(".lesson-column");
-  const practiceColumn = document.querySelector(".practice-column");
+  const practiceColumn = document.querySelector("#practiceColumn");
+  const editorChallengeTag = document.querySelector("#editorChallengeTag");
+
   const codeEditor = document.querySelector("#codeEditor");
   const editorLines = document.querySelector("#editorLines");
   const consoleOutput = document.querySelector("#consoleOutput");
   const runMeta = document.querySelector("#runMeta");
+  const dockTabs = document.querySelector("#dockTabs");
+  const toggleDockSize = document.querySelector("#toggleDockSize");
+  const clippySummary = document.querySelector("#clippySummary");
+  const clippyResults = document.querySelector("#clippyResults");
+  const runClippyBtn = document.querySelector("#runClippyBtn");
+  const focusClippy = document.querySelector("#focusClippy");
+
   const themeToggle = document.querySelector("#themeToggle");
   const progressBar = document.querySelector("#progressBar");
-  const progressPercent = document.querySelector("#progressPercent");
   const progressText = document.querySelector("#progressText");
+  const forgedText = document.querySelector("#forgedText");
   const resetProgress = document.querySelector("#resetProgress");
+
   const answerDrawer = document.querySelector("#answerDrawer");
   const answerContent = document.querySelector("#answerContent");
   const showAnswer = document.querySelector("#showAnswer");
@@ -216,23 +388,34 @@
   const focusTestList = document.querySelector("#focusTestList");
   const focusTestSummary = document.querySelector("#focusTestSummary");
   const focusSubmit = document.querySelector("#focusSubmit");
+
   const nextLessonButton = document.querySelector("#nextLesson");
   const testCaseList = document.querySelector("#testCaseList");
   const testSummary = document.querySelector("#testSummary");
   const testPreviewTitle = document.querySelector("#testPreviewTitle");
   const testPreviewCode = document.querySelector("#testPreviewCode");
-  const catalogToggle = document.querySelector("#catalogToggle");
-  const studyGrid = document.querySelector("#studyGrid");
-  const courseNav = document.querySelector("#courseNav");
   const locateButtons = document.querySelectorAll("#locateError, #focusLocateError");
   const runButtons = document.querySelectorAll("#runCode, #focusRun");
   const formatButtons = document.querySelectorAll("#formatCode, #focusFormat");
   const submitTask = document.querySelector("#submitTask");
-  const returnToCode = document.querySelector("#returnToCode");
   const resetChapter = document.querySelector("#resetChapter");
   const focusLessonTitle = document.querySelector("#focusLessonTitle");
   const answerLessonTitle = document.querySelector("#answerLessonTitle");
-  const railToggle = document.querySelector("#railToggle");
+
+  const sandboxView = document.querySelector("#sandboxView");
+  const sandboxTemplates = document.querySelector("#sandboxTemplates");
+  const sandboxEditor = document.querySelector("#sandboxEditor");
+  const sandboxLines = document.querySelector("#sandboxLines");
+  const sandboxHighlight = document.querySelector("#sandboxHighlight");
+  const sandboxOutput = document.querySelector("#sandboxOutput");
+  const sandboxMeta = document.querySelector("#sandboxMeta");
+  const sandboxRunBtn = document.querySelector("#sandboxRun");
+  const sandboxTestBtn = document.querySelector("#sandboxTest");
+  const sandboxClippyBtn = document.querySelector("#sandboxClippy");
+  const sandboxFormatBtn = document.querySelector("#sandboxFormat");
+  const sandboxDownloadBtn = document.querySelector("#sandboxDownload");
+  const sandboxClearBtn = document.querySelector("#sandboxClear");
+
   const btnCheatsheet = document.querySelector("#btnCheatsheet");
   const cheatsheetModal = document.querySelector("#cheatsheetModal");
   const cheatsheetTabs = document.querySelector("#cheatsheetTabs");
@@ -247,31 +430,38 @@
   const btnConfirmAction = document.querySelector("#btnConfirmAction");
   const copyAnswerBtn = document.querySelector("#copyAnswerBtn");
   const applyAnswerBtn = document.querySelector("#applyAnswerBtn");
-  const compactLayout = matchMedia("(max-width: 820px)");
 
   const iconBookOpenSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
   const iconCloseSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>';
   const chevronDownSvg = '<svg class="hint-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   const thinkChevronSvg = '<svg class="think-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   const lockIconSvg = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="7.2" width="9.6" height="6.8" rx="1.8"/><path d="M5.4 7.2V5.3a2.6 2.6 0 0 1 5.2 0v1.9"/></svg>';
+  const starSvg = '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.6 6.4L21 9.2l-5 4.4 1.5 6.4L12 16.6 6.5 20 8 13.6 3 9.2l6.4-.8z"/></svg>';
 
-  // App State
+  // State
+  let appMode = "course";
   let currentLessonIndex = 0;
   let completedLessons = 0;
   let passedTestCaseIdsByLessonId = {};
   let failedTestCaseIdsByLessonId = {};
   let selectedTestCaseIdByLessonId = {};
+  let clippyCleanLessonIds = new Set();
+  let forgedLessonIds = new Set();
   let progressResetId = "";
   let activeRun = null;
+  let activeSandboxRun = null;
   let isFormatting = false;
   let errorLine;
+  let activeDockTab = "output";
   let activeSheet = null;
   let sheetOpener = null;
   let confirmActionHandler = null;
-  let railAnimTimer = 0;
   let focusCloseTimer = 0;
   let focusOpener = null;
   let activeCheatsheetCat = "all";
+  let activeSandboxTemplateId = "ownership";
+  let currentVisualizer = null;
+  let popoverCloseTimer = 0;
   let draftStore;
 
   function escapeHtml(text) {
@@ -299,7 +489,7 @@
     }
   }
 
-  // Rust Syntax Highlighter (handles comments, attributes, raw & normal strings, char literals vs lifetimes, macros, keywords, std types, numbers)
+  // Rust Syntax Highlighter
   const rustTokens = [
     ["comment", /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|(?![\s\S]))/],
     ["attr", /#!?\[[^\]]*\]/],
@@ -310,7 +500,7 @@
     ["type", /\b(?:bool|char|str|f32|f64|i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|String|Vec|Option|Some|None|Result|Ok|Err|HashMap|HashSet|BTreeMap|BTreeSet|Box|Rc|Arc|RefCell|Cell|Mutex|Iterator|IntoIterator|From|Into|TryFrom|TryInto|Display|Debug|Clone|Copy|PartialEq|Eq|PartialOrd|Ord|Default|Send|Sync|Drop|Fn|FnMut|FnOnce|Ordering)\b/],
     ["number", /\b(?:0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?(?:_?(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|f32|f64))?)\b/]
   ];
-  const rustTokenPattern = new RegExp(rustTokens.map(([, pattern]) => `(${pattern.source})`).join("|"), "gm");
+  const rustTokenPattern = new RegExp(rustTokens.map(([, p]) => `(${p.source})`).join("|"), "gm");
 
   function highlightRust(code) {
     let html = "";
@@ -325,20 +515,20 @@
     return html + escapeHtml(String(code || "").slice(offset));
   }
 
-  // Storage helpers
+  // Persistence
   function readStoredProgress() {
     try {
       progressResetId = localStorage.getItem(resetStorageKey) ?? "";
-      const raw = localStorage.getItem(progressStorageKey);
+      const raw = localStorage.getItem(progressStorageKey) || localStorage.getItem("rust-forge-progress-v1");
       if (!raw) return;
       const data = JSON.parse(raw);
       if ((data.resetId ?? "") !== progressResetId) return;
       if (Number.isInteger(data.completedLessons)) {
         completedLessons = Math.max(0, Math.min(totalLessons, data.completedLessons));
       }
-      if (data.passed && typeof data.passed === "object") {
-        passedTestCaseIdsByLessonId = data.passed;
-      }
+      if (data.passed && typeof data.passed === "object") passedTestCaseIdsByLessonId = data.passed;
+      if (Array.isArray(data.forged)) forgedLessonIds = new Set(data.forged.map(Number));
+      if (Array.isArray(data.clippyClean)) clippyCleanLessonIds = new Set(data.clippyClean.map(Number));
     } catch {}
   }
 
@@ -347,7 +537,9 @@
       localStorage.setItem(progressStorageKey, JSON.stringify({
         resetId: progressResetId,
         completedLessons,
-        passed: passedTestCaseIdsByLessonId
+        passed: passedTestCaseIdsByLessonId,
+        forged: [...forgedLessonIds],
+        clippyClean: [...clippyCleanLessonIds]
       }));
     } catch {}
   }
@@ -365,6 +557,23 @@
     return cases.find((c) => c.id === savedId) || cases[0] || null;
   }
 
+  function maybeAwardForged(lesson) {
+    if (!lesson) return false;
+    const cases = getTestCases(lesson);
+    const passed = getPassedIds(lesson);
+    const allPassed = cases.length > 0 && cases.every((c) => passed.has(c.id));
+    if (allPassed && clippyCleanLessonIds.has(lesson.id)) {
+      const wasNew = !forgedLessonIds.has(lesson.id);
+      forgedLessonIds.add(lesson.id);
+      writeStoredProgress();
+      renderProgress();
+      renderLevels();
+      updateLessonForgedBadge(lesson);
+      return wasNew;
+    }
+    return false;
+  }
+
   function setPassedTestCases(lesson, ids, failedIds = []) {
     const key = getLessonKey(lesson);
     passedTestCaseIdsByLessonId[key] = Array.from(new Set(ids));
@@ -372,15 +581,13 @@
     writeStoredProgress();
     renderTestCases(lesson);
     updateResetButtonState();
+    maybeAwardForged(lesson);
   }
 
-  // Copy helper
+  // Copy
   async function copyToClipboard(text) {
     if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch {}
+      try { await navigator.clipboard.writeText(text); return true; } catch {}
     }
     const helper = document.createElement("textarea");
     helper.value = text;
@@ -413,42 +620,19 @@
   function renderMarkdown(markdown) {
     const lines = String(markdown || "").split(/\r?\n/);
     const html = [];
-    let paragraph = [];
-    let unorderedList = [];
-    let orderedList = [];
-    let blockquote = [];
-    let tableRows = [];
-    let insideCodeBlock = false;
-    let codeBlockLang = "";
-    let codeBlockContent = [];
+    let paragraph = [], unorderedList = [], orderedList = [], blockquote = [], tableRows = [];
+    let insideCodeBlock = false, codeBlockLang = "", codeBlockContent = [];
 
-    const flushParagraph = () => {
-      if (paragraph.length > 0) {
-        html.push(`<p>${inlineCode(paragraph.join(" "))}</p>`);
-        paragraph = [];
-      }
-    };
-    const flushUnorderedList = () => {
-      if (unorderedList.length > 0) {
-        html.push(`<ul>${unorderedList.map((item) => `<li>${inlineCode(item)}</li>`).join("")}</ul>`);
-        unorderedList = [];
-      }
-    };
-    const flushOrderedList = () => {
-      if (orderedList.length > 0) {
-        html.push(`<ol>${orderedList.map((item) => `<li>${inlineCode(item)}</li>`).join("")}</ol>`);
-        orderedList = [];
-      }
-    };
+    const flushParagraph = () => { if (paragraph.length) { html.push(`<p>${inlineCode(paragraph.join(" "))}</p>`); paragraph = []; } };
+    const flushUnorderedList = () => { if (unorderedList.length) { html.push(`<ul>${unorderedList.map((i) => `<li>${inlineCode(i)}</li>`).join("")}</ul>`); unorderedList = []; } };
+    const flushOrderedList = () => { if (orderedList.length) { html.push(`<ol>${orderedList.map((i) => `<li>${inlineCode(i)}</li>`).join("")}</ol>`); orderedList = []; } };
     const flushBlockquote = () => {
       if (!blockquote.length) return;
-      const first = blockquote[0];
-      const match = first.match(/^\[!(WARN|TIP)\]\s*(.*)$/i);
-      if (match) {
-        const kind = match[1].toLowerCase();
-        const title = match[2] || (kind === "warn" ? "常见避坑" : "工程提示");
-        const bodyLines = blockquote.slice(1).filter(Boolean);
-        const bodyHtml = bodyLines.map((l) => `<p>${inlineCode(l)}</p>`).join("");
+      const m = blockquote[0].match(/^\[!(WARN|TIP)\]\s*(.*)$/i);
+      if (m) {
+        const kind = m[1].toLowerCase();
+        const title = m[2] || (kind === "warn" ? "常见避坑" : "工程提示");
+        const bodyHtml = blockquote.slice(1).filter(Boolean).map((l) => `<p>${inlineCode(l)}</p>`).join("");
         html.push(`<div class="lesson-callout ${kind}"><span class="callout-title">${escapeHtml(title)}</span>${bodyHtml}</div>`);
       } else {
         html.push(`<blockquote>${inlineCode(blockquote.join(" "))}</blockquote>`);
@@ -457,27 +641,14 @@
     };
     const parseCells = (row) => row.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
     const flushTable = () => {
-      if (tableRows.length < 2) {
-        for (const r of tableRows) paragraph.push(r);
-        tableRows = [];
-        flushParagraph();
-        return;
-      }
+      if (tableRows.length < 2) { paragraph.push(...tableRows); tableRows = []; flushParagraph(); return; }
       const headers = parseCells(tableRows[0]);
       const bodyStart = /^\|?[\s:-]+\|[\s|:-]*$/.test(tableRows[1]) ? 2 : 1;
       const bodyRows = tableRows.slice(bodyStart).map(parseCells);
-      const thead = `<thead><tr>${headers.map((h) => `<th>${inlineCode(h)}</th>`).join("")}</tr></thead>`;
-      const tbody = `<tbody>${bodyRows.map((cells) => `<tr>${cells.map((c) => `<td>${inlineCode(c)}</td>`).join("")}</tr>`).join("")}</tbody>`;
-      html.push(`<table class="lesson-table">${thead}${tbody}</table>`);
+      html.push(`<table class="lesson-table"><thead><tr>${headers.map((h) => `<th>${inlineCode(h)}</th>`).join("")}</tr></thead><tbody>${bodyRows.map((c) => `<tr>${c.map((v) => `<td>${inlineCode(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
       tableRows = [];
     };
-    const flushAll = () => {
-      flushParagraph();
-      flushUnorderedList();
-      flushOrderedList();
-      flushBlockquote();
-      if (tableRows.length > 0) flushTable();
-    };
+    const flushAll = () => { flushParagraph(); flushUnorderedList(); flushOrderedList(); flushBlockquote(); if (tableRows.length) flushTable(); };
 
     for (const line of lines) {
       const trimmed = line.trim();
@@ -490,50 +661,27 @@
           const isCopyable = isRust || isShell;
           const renderedCode = isRust ? highlightRust(codeText) : escapeHtml(codeText);
           const langLabel = isRust ? "Rust" : isShell ? "Shell" : "示例";
-          const preClass = isRust ? "" : isCopyable ? "" : ' class="is-output"';
+          const preClass = isRust || isCopyable ? "" : ' class="is-output"';
           html.push(isCopyable
             ? `<div class="code-example"><div class="code-example-bar"><span class="code-example-lang">${langLabel}</span><button class="copy-snippet-btn" type="button" aria-label="复制代码">复制</button></div><pre${preClass}><code>${renderedCode}</code></pre></div>`
             : `<div class="code-example"><div class="code-example-bar"><span class="code-example-lang">${langLabel}</span></div><pre${preClass}><code>${renderedCode}</code></pre></div>`);
-          codeBlockContent = [];
-          codeBlockLang = "";
-        } else {
-          codeBlockContent.push(line);
-        }
+          codeBlockContent = []; codeBlockLang = "";
+        } else { codeBlockContent.push(line); }
         continue;
       }
-
-      if (trimmed.startsWith("```")) {
-        flushAll();
-        insideCodeBlock = true;
-        codeBlockLang = trimmed.slice(3).trim().toLowerCase();
-        continue;
-      }
+      if (trimmed.startsWith("```")) { flushAll(); insideCodeBlock = true; codeBlockLang = trimmed.slice(3).trim().toLowerCase(); continue; }
       if (!trimmed) { flushAll(); continue; }
-      if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
-        flushParagraph(); flushUnorderedList(); flushOrderedList(); flushBlockquote();
-        tableRows.push(trimmed);
-        continue;
-      }
-      if (tableRows.length > 0) flushTable();
-      if (trimmed.startsWith(">")) {
-        flushParagraph(); flushUnorderedList(); flushOrderedList();
-        blockquote.push(trimmed.slice(1).trim());
-        continue;
-      }
+      if (trimmed.startsWith("|") && trimmed.endsWith("|")) { flushParagraph(); flushUnorderedList(); flushOrderedList(); flushBlockquote(); tableRows.push(trimmed); continue; }
+      if (tableRows.length) flushTable();
+      if (trimmed.startsWith(">")) { flushParagraph(); flushUnorderedList(); flushOrderedList(); blockquote.push(trimmed.slice(1).trim()); continue; }
       flushBlockquote();
       const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
-      if (heading) {
-        flushParagraph(); flushUnorderedList(); flushOrderedList();
-        const level = Math.min(3, heading[1].length + 1);
-        html.push(`<h${level}>${inlineCode(heading[2])}</h${level}>`);
-        continue;
-      }
+      if (heading) { flushParagraph(); flushUnorderedList(); flushOrderedList(); html.push(`<h${Math.min(3, heading[1].length + 1)}>${inlineCode(heading[2])}</h${Math.min(3, heading[1].length + 1)}>`); continue; }
       const ul = trimmed.match(/^-\s+(.+)$/);
       if (ul) { flushParagraph(); flushOrderedList(); unorderedList.push(ul[1]); continue; }
       const ol = trimmed.match(/^(\d+)\.\s+(.+)$/);
       if (ol) { flushParagraph(); flushUnorderedList(); orderedList.push(ol[2]); continue; }
-      flushUnorderedList(); flushOrderedList();
-      paragraph.push(trimmed);
+      flushUnorderedList(); flushOrderedList(); paragraph.push(trimmed);
     }
     flushAll();
     return html.join("");
@@ -550,71 +698,147 @@
       anim?.cancel();
       if (detailsEl.open) {
         const startH = bodyEl.getBoundingClientRect().height;
-        anim = bodyEl.animate(
-          [{ height: `${startH}px`, opacity: 1 }, { height: "0px", opacity: 0 }],
-          { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
-        );
+        anim = bodyEl.animate([{ height: `${startH}px`, opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
         anim.onfinish = () => { detailsEl.open = false; anim = null; };
       } else {
         detailsEl.open = true;
         const targetH = bodyEl.scrollHeight;
-        anim = bodyEl.animate(
-          [{ height: "0px", opacity: 0 }, { height: `${targetH}px`, opacity: 1 }],
-          { duration: 210, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
-        );
+        anim = bodyEl.animate([{ height: "0px", opacity: 0 }, { height: `${targetH}px`, opacity: 1 }], { duration: 210, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
         anim.onfinish = () => { anim = null; };
       }
     });
   }
 
-  // Sticky sidebar group header sync
-  let stickySyncFrame = 0;
-  function syncStickyStages() {
-    stickySyncFrame = 0;
-    if (!courseNav) return;
-    const navTop = courseNav.getBoundingClientRect().top;
-    const titles = courseNav.querySelectorAll(".level-group-title");
-    titles.forEach((title) => {
-      const rect = title.getBoundingClientRect();
-      const parentTop = title.parentElement.getBoundingClientRect().top;
-      const isStuck = courseNav.scrollTop > 0 && Math.abs(rect.top - navTop) <= 1.5 && parentTop < navTop - 0.5;
-      title.classList.toggle("is-stuck", isStuck);
-    });
-  }
-  function scheduleStickyStageSync() {
-    if (!stickySyncFrame) stickySyncFrame = requestAnimationFrame(syncStickyStages);
+  // Mode Switch (Course Forge vs Free Sandbox)
+  function syncModeThumb() {
+    const activeTab = modeSwitch?.querySelector(".mode-tab.is-active");
+    if (!activeTab || !modeThumb) return;
+    modeThumb.style.width = `${activeTab.offsetWidth}px`;
+    modeThumb.style.transform = `translateX(${activeTab.offsetLeft - 3}px)`;
   }
 
-  // Renderers
+  function setAppMode(mode) {
+    if (appMode === mode) return;
+    appMode = mode;
+    closeChapterPopover({ immediate: true });
+    setAnswerDrawer(false);
+    modeSwitch.querySelectorAll(".mode-tab").forEach((tab) => {
+      const sel = tab.dataset.mode === mode;
+      tab.classList.toggle("is-active", sel);
+      tab.setAttribute("aria-selected", String(sel));
+    });
+    syncModeThumb();
+
+    const isSandbox = mode === "sandbox";
+    studyGrid.hidden = isSandbox;
+    sandboxView.hidden = !isSandbox;
+    chapterNavGroup.hidden = isSandbox;
+
+    if (isSandbox) {
+      syncEditorChrome(sandboxEditor, sandboxLines);
+      sandboxEditor.focus({ preventScroll: true });
+    } else {
+      syncEditorChrome(codeEditor, editorLines);
+    }
+  }
+
+  // Portaled Liquid Glass Chapter Popover (measures offsetWidth/offsetHeight to avoid scale drift!)
+  function positionChapterPopover() {
+    if (chapterPopover.hidden) return;
+    const rect = chapterTrigger.getBoundingClientRect();
+    const menuW = chapterPopover.offsetWidth;
+    const menuH = chapterPopover.offsetHeight;
+    const margin = 10;
+    let left = rect.left;
+    if (left + menuW > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - menuW - margin);
+    }
+    let top = rect.bottom + 8;
+    if (top + menuH > window.innerHeight - margin && rect.top - menuH - 8 >= margin) {
+      top = rect.top - menuH - 8;
+    }
+    chapterPopover.style.left = `${Math.round(left)}px`;
+    chapterPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  function openChapterPopover() {
+    window.clearTimeout(popoverCloseTimer);
+    renderLevels();
+    chapterPopover.hidden = false;
+    chapterTrigger.setAttribute("aria-expanded", "true");
+    positionChapterPopover();
+    void chapterPopover.offsetWidth;
+    chapterPopover.classList.add("is-open");
+    chapterPopover.querySelector(".level-item.is-active")?.scrollIntoView({ block: "center" });
+  }
+
+  function closeChapterPopover({ immediate = false } = {}) {
+    if (chapterPopover.hidden) return;
+    chapterPopover.classList.remove("is-open");
+    chapterTrigger.setAttribute("aria-expanded", "false");
+    const finish = () => { if (!chapterPopover.classList.contains("is-open")) chapterPopover.hidden = true; };
+    if (immediate || matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+    else {
+      window.clearTimeout(popoverCloseTimer);
+      popoverCloseTimer = window.setTimeout(finish, 160);
+    }
+  }
+
   function renderLevels() {
-    let lessonNumber = 0;
+    let idx = 0;
     levelList.innerHTML = courseGroups.map((group) => `
       <section class="level-group">
         <div class="level-group-title">${escapeHtml(group.title)}</div>
         ${group.lessons.map((lesson) => {
-          const itemIndex = lessonNumber++;
+          const itemIndex = idx++;
           const isCurrent = itemIndex === currentLessonIndex;
           const isCompleted = itemIndex < completedLessons;
           const isLocked = isLessonLocked(itemIndex);
-          const statusTitle = isLocked ? "完成前一章后解锁" : isCompleted ? "已完成" : isCurrent ? "当前章节" : "已解锁";
+          const isForged = forgedLessonIds.has(lesson.id);
+          const fixChip = lesson.challengeType === "fix" ? `<span class="level-fix-chip">修错</span>` : "";
+          const badge = isLocked
+            ? `<span class="lesson-lock" aria-hidden="true">${lockIconSvg}</span>`
+            : isForged
+              ? `<span class="badge-forged">${starSvg} 精锻</span>`
+              : isCompleted
+                ? `<span class="badge-passed" aria-label="已通过">✓</span>`
+                : "";
           return `
             <button class="level-item ${isCurrent ? "is-active" : ""} ${isCompleted ? "is-completed" : ""} ${isLocked ? "is-locked" : ""}"
               type="button" data-lesson-index="${itemIndex}"
-              aria-label="${escapeHtml(`${itemIndex + 1}. ${lesson.title}，${statusTitle}`)}"
               ${isCurrent ? 'aria-current="step"' : ""}
               ${isLocked ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'}>
               <span class="lesson-index">${String(itemIndex + 1).padStart(2, "0")}</span>
-              <span class="level-copy"><strong>${escapeHtml(lesson.title)}</strong></span>
-              ${isLocked ? `<span class="lesson-lock" aria-hidden="true">${lockIconSvg}</span>` : ""}
+              <span class="level-copy"><strong>${escapeHtml(lesson.title)}</strong>${fixChip}</span>
+              <span class="level-badges">${badge}</span>
             </button>
           `;
         }).join("")}
       </section>
     `).join("");
-    scheduleStickyStageSync();
+  }
+
+  function updateChapterHeaderNav(lesson, index) {
+    chapterTriggerNum.textContent = String(index + 1).padStart(2, "0");
+    chapterTriggerTitle.textContent = lesson.title;
+    prevChapterBtn.disabled = index <= 0;
+    nextChapterBtn.disabled = index + 1 >= totalLessons || isLessonLocked(index + 1);
+    if (editorChallengeTag) {
+      const isFix = lesson.challengeType === "fix";
+      editorChallengeTag.hidden = !isFix;
+      if (isFix) editorChallengeTag.textContent = `修错挑战 · ${lesson.expectedStarterError || "rustc"}`;
+    }
+  }
+
+  function updateLessonForgedBadge(lesson) {
+    const badge = document.querySelector("#lessonForgedBadge");
+    if (badge && lesson) badge.hidden = !forgedLessonIds.has(lesson.id);
   }
 
   function renderLessonContent(lesson, displayIndex = currentLessonIndex) {
+    currentVisualizer?.destroy();
+    currentVisualizer = null;
+
     const sources = lesson.sources?.length ? lesson.sources : defaultSources;
     const [guide, task] = lesson.tutorial.split(/^### 实战挑战\s*$/m);
     const goals = lesson.goals.map((goal, idx) => `
@@ -643,14 +867,23 @@
       ? `rustc --edition=2024 --test chapter-${String(lesson.id).padStart(2, "0")}.rs -o practice && ./practice`
       : `rustc --edition=2024 chapter-${String(lesson.id).padStart(2, "0")}.rs -o practice && ./practice`;
 
+    const isFix = lesson.challengeType === "fix";
+    const taskTitle = isFix ? `修错挑战 · 征服 ${lesson.expectedStarterError || "借用检查器"}` : "本章任务";
+
     lessonArticle.innerHTML = `
       <div class="lesson-facts">
-        <span class="fact-chapter">第 ${displayIndex + 1} / ${totalLessons} 章 · ${escapeHtml(lesson.difficulty)}</span>
-        <span class="fact-status" id="lessonFactStatus"></span>
+        <div class="fact-left">
+          <span class="fact-chapter">第 ${displayIndex + 1} / ${totalLessons} 章 · ${escapeHtml(lesson.difficulty)}</span>
+          ${isFix ? `<span class="fact-fix-pill">Rustlings 修错</span>` : ""}
+        </div>
+        <div class="fact-right">
+          <span class="fact-forged-badge" id="lessonForgedBadge" ${forgedLessonIds.has(lesson.id) ? "" : "hidden"}>${starSvg} 已精锻</span>
+          <span class="fact-status" id="lessonFactStatus"></span>
+        </div>
       </div>
       <h1>${displayIndex + 1}. ${escapeHtml(lesson.title)}</h1>
-      <section class="lesson-task" aria-labelledby="taskHeading">
-        <h2 id="taskHeading">本章任务</h2>
+      <section class="lesson-task ${isFix ? "is-fix-task" : ""}" aria-labelledby="taskHeading">
+        <h2 id="taskHeading">${escapeHtml(taskTitle)}</h2>
         <div class="prose">${renderMarkdown(task || "")}</div>
       </section>
       <details class="hint-disclosure" id="lessonHintCard">
@@ -665,12 +898,13 @@
           <p class="hint-copy">${inlineCode(lesson.hint || "")}</p>
         </div>
       </details>
+      <section class="viz-card" id="vizMount" aria-label="交互式内存与所有权透视镜"></section>
       <div class="prose lesson-guide">${renderMarkdown(guide || "")}</div>
       ${thinkHtml}
       ${displayIndex >= 1 ? `
         <details class="study-disclosure">
           <summary>在本机编译运行</summary>
-          <p>下载源码后，使用本机 <code>rustc</code>（支持 Edition 2024）直接编译测试：</p>
+          <p>下载源码后，使用本机 <code>rustc</code>（Edition 2024）直接编译验证：</p>
           <div class="prose">
             <div class="code-example">
               <div class="code-example-bar">
@@ -691,6 +925,12 @@
       </details>
     `;
 
+    const vizEl = lessonArticle.querySelector("#vizMount");
+    if (vizEl && typeof RustVisualizer !== "undefined") {
+      const sceneKey = RustVisualizer.sceneForLesson(lesson.id);
+      currentVisualizer = RustVisualizer.mount(vizEl, sceneKey, highlightRust);
+    }
+
     attachDisclosureAnimation(
       lessonArticle.querySelector("#lessonHintCard"),
       lessonArticle.querySelector("#lessonHintCard .disclosure-body")
@@ -701,6 +941,21 @@
     );
   }
 
+  // Unified Cargo Dock Tabs
+  function setDockTab(tabName) {
+    activeDockTab = tabName;
+    dockTabs.querySelectorAll(".dock-tab").forEach((btn) => {
+      const sel = btn.dataset.dockTab === tabName;
+      btn.classList.toggle("is-active", sel);
+      btn.setAttribute("aria-selected", String(sel));
+    });
+    document.querySelectorAll(".dock-pane").forEach((pane) => {
+      const active = pane.dataset.dockPane === tabName;
+      pane.hidden = !active;
+      pane.classList.toggle("is-active", active);
+    });
+  }
+
   function renderTestCases(lesson = getCurrentLesson()) {
     const cases = getTestCases(lesson);
     const selected = getSelectedTestCase(lesson);
@@ -709,10 +964,8 @@
     const passedCount = cases.filter((c) => passedIds.has(c.id)).length;
     const allPassed = passedCount === cases.length && cases.length > 0;
 
-    testSummary.textContent = `${passedCount}/${cases.length} 通过`;
-    testSummary.classList.toggle("all-passed", allPassed);
-    const modeBadge = document.querySelector("#testModeBadge");
-    if (modeBadge) modeBadge.textContent = lesson.verifyMode === "stdout" ? "stdout" : "#[test]";
+    testSummary.textContent = `${passedCount}/${cases.length}`;
+    testSummary.className = `dock-tab-pill${allPassed ? " is-ok" : ""}`;
     if (focusTestSummary) {
       focusTestSummary.textContent = `${passedCount}/${cases.length} 通过`;
       focusTestSummary.className = allPassed ? "run-meta status-success" : "run-meta";
@@ -737,11 +990,9 @@
     }).join("");
 
     if (selected) {
-      testPreviewTitle.textContent = `断言预览 · ${selected.title}`;
+      testPreviewTitle.textContent = `${lesson.verifyMode === "stdout" ? "标准输出断言" : "#[test] 断言预览"} · ${selected.title}`;
       const previewSource = selected.preview || selected.code || "";
-      testPreviewCode.innerHTML = lesson.verifyMode === "test"
-        ? highlightRust(previewSource)
-        : escapeHtml(previewSource);
+      testPreviewCode.innerHTML = lesson.verifyMode === "test" ? highlightRust(previewSource) : escapeHtml(previewSource);
     }
 
     if (focusTestList) {
@@ -749,27 +1000,63 @@
         const isPassed = passedIds.has(tc.id);
         const isFailed = !isPassed && failedIds.has(tc.id);
         const badge = isPassed ? "通过 ✓" : isFailed ? "未通过 ✗" : "待验证";
-        return `
-          <div class="focus-test-row ${isPassed ? "is-passed" : ""} ${isFailed ? "is-failed" : ""}">
-            <span>${escapeHtml(tc.title)}</span>
-            <strong>${badge}</strong>
-          </div>
-        `;
+        return `<div class="focus-test-row ${isPassed ? "is-passed" : ""} ${isFailed ? "is-failed" : ""}"><span>${escapeHtml(tc.title)}</span><strong>${badge}</strong></div>`;
       }).join("");
     }
   }
 
-  function renderAnswerContent(lesson) {
-    if (copyAnswerBtn) {
-      copyAnswerBtn.textContent = "复制代码";
-      copyAnswerBtn.classList.remove("is-copied");
-    }
-    answerContent.innerHTML = `
-      <p>${inlineCode(lesson.hint || "参考下面的实现完成当前章节。")}</p>
-      <div class="code-example">
-        <div class="code-example-bar">
-          <span class="code-example-lang">Rust · main.rs</span>
+  function resetClippyPanel(lesson) {
+    const isClean = lesson && clippyCleanLessonIds.has(lesson.id);
+    clippySummary.textContent = isClean ? "0 警告" : "未检";
+    clippySummary.className = `dock-tab-pill${isClean ? " is-ok" : ""}`;
+    if (isClean) {
+      clippyResults.innerHTML = `
+        <div class="clippy-clean-card">
+          <div>
+            <strong>Clippy 零警告 · 代码风格地道</strong>
+            <span>${forgedLessonIds.has(lesson.id) ? "本章已获得「精锻」徽章！" : "完成本章「提交验证」后即可点亮「精锻」徽章。"}</span>
+          </div>
+          <button class="soft-button" id="runClippyInline" type="button">重新体检</button>
         </div>
+      `;
+    } else {
+      clippyResults.innerHTML = `
+        <div class="clippy-empty">
+          <p>运行官方 <strong>Clippy</strong> 静态检查器，发现非地道写法与多余拷贝。通过测试且零警告即可点亮本章「精锻」徽章。</p>
+          <button class="soft-button" id="runClippyInline" type="button">立即体检</button>
+        </div>
+      `;
+    }
+  }
+
+  function parseClippyLints(stderr) {
+    const text = String(stderr || "");
+    const blocks = text.split(/(?=^(?:warning|error)(?:\[[^\]]+\])?: )/m);
+    const lints = [];
+    for (const blk of blocks) {
+      const header = blk.match(/^(warning|error)(?:\[[^\]]+\])?: (.+)$/m);
+      if (!header) continue;
+      if (/^warning: `playground`/.test(blk) || /^error: could not compile/.test(blk)) continue;
+      const loc = blk.match(/-->\s*src\/main\.rs:(\d+):(\d+)/);
+      const help = blk.match(/help:\s*([^\n]+)/);
+      const urlMatch = blk.match(/(https:\/\/rust-lang\.github\.io\/rust-clippy[^\s]+|https:\/\/clippy\.rust-lang\.org[^\s]+)/);
+      lints.push({
+        level: header[1],
+        title: header[2].trim(),
+        line: loc ? Number(loc[1]) : null,
+        help: help ? help[1].trim() : "",
+        url: urlMatch ? urlMatch[1] : ""
+      });
+    }
+    return lints;
+  }
+
+  function renderAnswerContent(lesson) {
+    if (copyAnswerBtn) { copyAnswerBtn.textContent = "复制代码"; copyAnswerBtn.classList.remove("is-copied"); }
+    answerContent.innerHTML = `
+      <p>${inlineCode(lesson.hint || "参考下面的地道实现完成当前章节。")}</p>
+      <div class="code-example">
+        <div class="code-example-bar"><span class="code-example-lang">Rust · main.rs（Clippy 零警告参考）</span></div>
         <pre><code>${highlightRust(lesson.answerCode || "")}</code></pre>
       </div>
     `;
@@ -777,17 +1064,16 @@
 
   function renderProgress() {
     const percent = totalLessons === 0 ? 0 : Math.round((completedLessons / totalLessons) * 100);
-    progressText.textContent = `${completedLessons}/${totalLessons} 章`;
-    progressPercent.textContent = `${percent}%`;
+    progressText.textContent = `${completedLessons}/${totalLessons} 通关`;
+    forgedText.textContent = `${forgedLessonIds.size} 精锻`;
     progressBar.style.width = `${percent}%`;
     updateResetButtonState();
   }
 
   function updateResetButtonState() {
     const hasPassed = Object.values(passedTestCaseIdsByLessonId).some((ids) => Array.isArray(ids) && ids.length > 0);
-    const canReset = completedLessons > 0 || (draftStore && draftStore.hasDrafts()) || hasPassed;
+    const canReset = completedLessons > 0 || forgedLessonIds.size > 0 || (draftStore && draftStore.hasDrafts()) || hasPassed;
     resetProgress.disabled = !canReset;
-    resetProgress.setAttribute("aria-disabled", canReset ? "false" : "true");
   }
 
   function updateChapterResetState(lesson = getCurrentLesson()) {
@@ -801,9 +1087,7 @@
     nextLessonButton.hidden = !canOpen;
     nextLessonButton.disabled = !canOpen;
     nextLessonButton.dataset.lessonIndex = canOpen ? String(index) : "";
-    if (canOpen) {
-      nextLessonButton.setAttribute("aria-label", `进入第 ${index + 1} 章：${lesson.title}`);
-    }
+    if (canOpen) nextLessonButton.setAttribute("aria-label", `进入第 ${index + 1} 章：${lesson.title}`);
   }
 
   // Editor Chrome Sync
@@ -851,7 +1135,7 @@
     document.querySelector("#downloadDrafts").textContent = sources.length > 1 ? "下载各版本" : "下载草稿";
   }
 
-  // Console & Run Feedback
+  // Console & Run State
   function setConsole(text, status, severity = "") {
     consoleOutput.textContent = text;
     focusOutput.textContent = text;
@@ -881,11 +1165,13 @@
   function setActiveRun(run) {
     activeRun = run;
     submitTask.disabled = Boolean(run);
+    runClippyBtn.disabled = Boolean(run);
     if (focusSubmit) focusSubmit.disabled = Boolean(run);
+    if (focusClippy) focusClippy.disabled = Boolean(run);
     formatButtons.forEach((b) => { b.disabled = Boolean(run) || isFormatting; });
     runButtons.forEach((btn) => {
       btn.dataset.running = run ? "true" : "false";
-      btn.querySelector("[data-run-label]").textContent = run ? "停止" : btn.id === "runCode" ? "运行代码" : "运行";
+      btn.querySelector("[data-run-label]").textContent = run ? "停止" : "运行";
     });
     setRunFeedback(errorLine);
   }
@@ -896,22 +1182,20 @@
     setActiveRun(null);
   }
 
-  // Rust Compiler Diagnostics & Error Code Helper
+  // Rust Compiler Helpers
   function parseCompileTime(stderr) {
     const m = String(stderr || "").match(/Finished .*? in ([0-9.]+s)/);
     return m ? m[1] : "";
   }
 
   function cleanCargoStderr(stderr, keepErrors) {
-    const lines = String(stderr || "").split(/\r?\n/);
-    const filtered = lines.filter((line) => {
+    return String(stderr || "").split(/\r?\n/).filter((line) => {
       const t = line.trim();
       if (!t) return true;
-      if (/^(Compiling|Finished|Running)\s+/.test(t)) return false;
+      if (/^(Compiling|Checking|Finished|Running)\s+/.test(t)) return false;
       if (!keepErrors && /^warning: `playground`/.test(t)) return false;
       return true;
-    });
-    return filtered.join("\n").trim();
+    }).join("\n").trim();
   }
 
   function findFirstRustErrorLine(stderr, maxUserLines) {
@@ -926,21 +1210,22 @@
 
   function explainRustDiagnostic(stderr, inHarness) {
     if (inHarness) {
-      return "测试模块未能匹配你的代码签名：请核对本章任务要求的函数名、结构体/枚举名、参数类型与返回类型是否完全一致。";
+      return "测试模块未能匹配你的代码签名：请核对本章任务要求的函数名、结构体/枚举名、参数类型与返回类型。";
     }
     const text = String(stderr || "");
     const rules = [
-      [/E0382/, "E0382 所有权已转移：变量在前面已被 Move，若后面仍需使用，可改为传借用 &T 或在需要独立副本时调用 .clone()。"],
-      [/E0502/, "E0502 借用冲突：同一作用域内不能同时持有不可变借用与可变借用；先把需要的值算出并结束不可变借用，再修改容器。"],
-      [/E0499/, "E0499 重复可变借用：同一值不能同时存在两个 &mut 引用；交换切片元素可用 slice.swap(i, j)。"],
-      [/E0596|E0384/, "变量默认不可变：如需修改值或传递 &mut 引用，请在声明处加上 mut（let mut ...）。"],
-      [/E0308/, "E0308 类型不匹配：核对函数返回类型，检查函数最后一行是否误加了分号导致返回 ()。"],
-      [/E0106/, "E0106 缺少生命周期标注：存在多个引用参数并返回引用时，需标注相同的生命周期参数 'a。"],
-      [/E0597|E0515/, "引用存活期不足：不能返回指向函数局部变量的引用，请返回拥有所有权的类型（如 String / Vec）。"],
-      [/E0277/, "E0277 未满足 Trait 约束：该类型尚未实现所需操作（如整数与浮点混算需显式 as f64，或缺少 #[derive(...)]）。"],
+      [/E0382/, "E0382 所有权已转移：变量已被 Move 移走，可改为传借用 &T 或按需调用 .clone()。"],
+      [/E0502/, "E0502 借用冲突：不可变借用尚未结束时不能可变借用同一容器；先算出独立值结束读锁，再 push/修改。"],
+      [/E0499/, "E0499 重复可变借用：同一值不能同时存在两个 &mut 引用；交换切片元素请用 slice.swap(i, j)。"],
+      [/E0596|E0384/, "变量或引用默认不可变：需要原地修改时，请在变量绑定与引用签名处加上 mut。"],
+      [/E0308/, "E0308 类型不匹配：核对返回类型，检查尾表达式是否误加分号导致返回 ()。"],
+      [/E0106/, "E0106 缺少生命周期标注：多个引用输入并返回引用时，请标注相同的生命周期参数 'a。"],
+      [/E0373/, "E0373 线程闭包借用风险：跨线程闭包必须加 move 关键字接管局部变量所有权。"],
+      [/E0597|E0515/, "引用存活期不足：不能返回局部变量的引用，请返回拥有所有权的类型（如 String / Vec）。"],
+      [/E0277/, "E0277 未满足 Trait 约束：该类型尚未实现所需 Trait（混算请显式 as f64，或补全 impl Trait）。"],
       [/E0004/, "E0004 match 未穷尽：请补齐所有枚举变体的匹配分支。"],
-      [/E0507/, "E0507 无法从借用中移出所有权：对 &T / &mut T 字段可借用、拷贝或使用 std::mem::take / .clone()。"],
-      [/E0425/, "E0425 未找到名称：检查变量、函数或模块拼写与作用域，以及是否缺少 use 导入。"]
+      [/E0507/, "E0507 无法从借用中移出所有权：对引用字段请借用、Copy 或使用 .clone()。"],
+      [/E0425/, "E0425 未找到名称：检查变量、函数名拼写与 use 导入。"]
     ];
     for (const [pattern, hint] of rules) {
       if (pattern.test(text)) return hint;
@@ -957,52 +1242,47 @@
     return `${sourceCode.trimEnd()}\n\n#[cfg(test)]\nmod __rust_forge_verify {\n    #[allow(unused_imports)]\n    use super::*;\n${tests}\n}\n`;
   }
 
-  async function callRustPlayground(code, tests, signal) {
+  async function postPlayground(url, payload, signal) {
     const controller = new AbortController();
     const onAbort = () => controller.abort();
-    signal.addEventListener("abort", onAbort, { once: true });
+    signal?.addEventListener("abort", onAbort, { once: true });
     const timeoutId = window.setTimeout(() => controller.abort(), executionTimeoutMs);
 
     try {
-      const response = await fetch(playgroundExecuteUrl, {
+      const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({
-          channel: "stable",
-          mode: "debug",
-          edition: rustEdition,
-          crateType: "bin",
-          tests,
-          code
-        })
+        body: JSON.stringify(payload)
       });
       if (response.status === 429) throw new Error("请求过于频繁，请稍等几秒再试。");
       if (!response.ok) throw new Error(`官方 Rust Playground 请求失败 (HTTP ${response.status})。`);
       return await response.json();
     } catch (err) {
-      if (controller.signal.aborted && !signal.aborted) {
-        throw new Error("编译或运行超时，请检查是否存在死循环后重试。");
-      }
+      if (controller.signal.aborted && !signal?.aborted) throw new Error("编译或运行超时，请检查是否存在死循环。");
       throw err;
     } finally {
       window.clearTimeout(timeoutId);
-      signal.removeEventListener("abort", onAbort);
+      signal?.removeEventListener("abort", onAbort);
     }
   }
 
+  // Course Run / Verify / Clippy
   async function runMainCode() {
     if (activeRun) return;
     const lesson = getCurrentLesson();
     const sourceCode = codeEditor.value;
     const userLines = sourceCode.split("\n").length;
     const run = new AbortController();
+    setDockTab("output");
     setRunFeedback();
     setActiveRun(run);
     setConsoleStatus("编译运行中...");
 
     try {
-      const data = await callRustPlayground(sourceCode, false, run.signal);
+      const data = await postPlayground(playgroundExecuteUrl, {
+        channel: "stable", mode: "debug", edition: rustEdition, crateType: "bin", tests: false, code: sourceCode
+      }, run.signal);
       if (activeRun !== run) return;
       setActiveRun(null);
 
@@ -1043,9 +1323,8 @@
       }
     } catch (err) {
       if (activeRun !== run) return;
+      setActiveRun(null);
       setConsole(`[网络/执行异常] ${err instanceof Error ? err.message : String(err)}`, "执行失败", "error");
-    } finally {
-      if (activeRun === run) setActiveRun(null);
     }
   }
 
@@ -1057,6 +1336,7 @@
     const sourceCode = codeEditor.value;
     const userLines = sourceCode.split("\n").length;
     const run = new AbortController();
+    setDockTab("output");
     setRunFeedback();
     setActiveRun(run);
     setConsoleStatus("验证测试中...");
@@ -1064,7 +1344,9 @@
     try {
       const useTestMode = lesson.verifyMode === "test";
       const payloadCode = useTestMode ? buildTestHarness(sourceCode, lesson) : sourceCode;
-      const data = await callRustPlayground(payloadCode, useTestMode, run.signal);
+      const data = await postPlayground(playgroundExecuteUrl, {
+        channel: "stable", mode: "debug", edition: rustEdition, crateType: "bin", tests: useTestMode, code: payloadCode
+      }, run.signal);
       if (activeRun !== run) return;
       setActiveRun(null);
 
@@ -1090,10 +1372,9 @@
           writeStoredProgress();
           renderProgress();
           renderLevels();
+          updateChapterHeaderNav(lesson, lessonIndex);
           const msg = [`${data.stdout.trimEnd()}`, "", `[验证通过] 1/1 测试全部通过！`];
-          if (completedLessons > prev && lessons[completedLessons]) {
-            msg.push(`已解锁第 ${completedLessons + 1} 章：${lessons[completedLessons].title}`);
-          }
+          if (completedLessons > prev && lessons[completedLessons]) msg.push(`已解锁第 ${completedLessons + 1} 章：${lessons[completedLessons].title}`);
           if (lessons[lessonIndex + 1]) setNextLessonAction(lessonIndex + 1);
           setConsole(msg.join("\n"), `验证通过${suffix}`, "success");
         } else {
@@ -1103,7 +1384,6 @@
         return;
       }
 
-      // Parse cargo test output
       const stdout = String(data.stdout || "");
       const stderr = cleanCargoStderr(data.stderr, true);
       const statusMap = new Map();
@@ -1111,15 +1391,12 @@
         statusMap.set(m[1], m[2] === "ok");
       }
 
-      // If no tests ran at all, it was a compile error!
       if (statusMap.size === 0 && !data.success) {
         const { line, inHarness } = findFirstRustErrorLine(stderr, userLines);
         setRunFeedback(line);
         const hint = explainRustDiagnostic(stderr, inHarness);
         setPassedTestCases(lesson, [], []);
-        const out = [stderr || "编译失败。"];
-        if (hint) out.push(`[诊断提示] ${hint}`);
-        setConsole(out.join("\n\n"), `编译错误${suffix}`, "error");
+        setConsole([stderr || "编译失败。", hint ? `[诊断提示] ${hint}` : ""].filter(Boolean).join("\n\n"), `编译错误${suffix}`, "error");
         return;
       }
 
@@ -1128,13 +1405,8 @@
       const reportLines = [`[#[test] 验证结果 · ${cases.length} 项用例]`];
       for (const tc of cases) {
         const ok = statusMap.get(tc.id) === true;
-        if (ok) {
-          passed.push(tc.id);
-          reportLines.push(`  ✓ ${tc.title}`);
-        } else {
-          failed.push(tc.id);
-          reportLines.push(`  ✗ ${tc.title}`);
-        }
+        if (ok) { passed.push(tc.id); reportLines.push(`  ✓ ${tc.title}`); }
+        else { failed.push(tc.id); reportLines.push(`  ✗ ${tc.title}`); }
       }
 
       setPassedTestCases(lesson, passed, failed);
@@ -1145,16 +1417,14 @@
         writeStoredProgress();
         renderProgress();
         renderLevels();
+        updateChapterHeaderNav(lesson, lessonIndex);
         reportLines.push("", `全部 ${cases.length}/${cases.length} 项 #[test] 断言通过！`);
-        if (completedLessons > prev && lessons[completedLessons]) {
-          reportLines.push(`已解锁第 ${completedLessons + 1} 章：${lessons[completedLessons].title}`);
-        } else if (completedLessons >= totalLessons) {
-          reportLines.push("恭喜完成全部 28 章 Rust 锻造课程！");
-        }
+        if (forgedLessonIds.has(lesson.id)) reportLines.push("★ 已满足零 Clippy 警告，点亮本章「精锻」徽章！");
+        else reportLines.push("提示：点击「Clippy 体检」检查零警告，即可点亮本章「精锻」徽章。");
+        if (completedLessons > prev && lessons[completedLessons]) reportLines.push(`已解锁第 ${completedLessons + 1} 章：${lessons[completedLessons].title}`);
         if (lessons[lessonIndex + 1]) setNextLessonAction(lessonIndex + 1);
         setConsole(reportLines.join("\n"), `全部通过${suffix}`, "success");
       } else {
-        // Extract failure assertion details
         const failIdx = stdout.indexOf("failures:");
         const detailBlock = failIdx >= 0 ? stdout.slice(failIdx).trim() : "";
         if (detailBlock) reportLines.push("", detailBlock);
@@ -1163,45 +1433,108 @@
       }
     } catch (err) {
       if (activeRun !== run) return;
+      setActiveRun(null);
       setConsole(`[执行异常] ${err instanceof Error ? err.message : String(err)}`, "执行失败", "error");
-    } finally {
-      if (activeRun === run) setActiveRun(null);
     }
   }
 
-  // One-click rustfmt
-  async function formatCurrentCode() {
-    if (isFormatting || activeRun) return;
-    const original = codeEditor.value;
-    if (!original.trim()) return;
-    isFormatting = true;
-    formatButtons.forEach((b) => {
-      b.disabled = true;
-      const lbl = b.querySelector("[data-format-label]");
-      if (lbl) lbl.textContent = "格式化中";
-    });
+  async function runCourseClippy() {
+    if (activeRun) return;
+    const lesson = getCurrentLesson();
+    const sourceCode = codeEditor.value;
+    const run = new AbortController();
+    setDockTab("clippy");
+    setRunFeedback();
+    setActiveRun(run);
+    setConsoleStatus("Clippy 体检中...");
+    clippySummary.textContent = "检查中";
+    clippySummary.className = "dock-tab-pill";
 
     try {
-      const resp = await fetch(playgroundFormatUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: original, edition: rustEdition })
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
+      const data = await postPlayground(playgroundClippyUrl, {
+        edition: rustEdition, crateType: "bin", code: sourceCode
+      }, run.signal);
+      if (activeRun !== run) return;
+      setActiveRun(null);
+
+      const lints = parseClippyLints(data.stderr);
+      const hasError = !data.success || lints.some((l) => l.level === "error");
+
+      if (!hasError && lints.length === 0) {
+        clippyCleanLessonIds.add(lesson.id);
+        writeStoredProgress();
+        const newlyForged = maybeAwardForged(lesson);
+        clippySummary.textContent = "0 警告";
+        clippySummary.className = "dock-tab-pill is-ok";
+        const forgedNow = forgedLessonIds.has(lesson.id);
+        clippyResults.innerHTML = `
+          <div class="clippy-clean-card">
+            <div>
+              <strong>Clippy 零警告 · 代码风格极佳！</strong>
+              <span>${forgedNow ? (newlyForged ? "★ 恭喜点亮本章「精锻」徽章！" : "★ 本章已获得「精锻」徽章。") : "再去点「提交验证」跑通测试，即可点亮本章「精锻」徽章。"}</span>
+            </div>
+            <button class="soft-button" id="runClippyInline" type="button">重新体检</button>
+          </div>
+        `;
+        setConsole(
+          `[Clippy 体检通过] 0 条警告，写法符合地道 Rust 规范。${forgedNow ? "\n★ 本章「精锻」徽章已点亮！" : ""}`,
+          "Clippy 0 警告",
+          "success"
+        );
+      } else {
+        clippyCleanLessonIds.delete(lesson.id);
+        writeStoredProgress();
+        clippySummary.textContent = hasError ? "有错误" : `${lints.length} 建议`;
+        clippySummary.className = "dock-tab-pill is-warn";
+        const firstLine = lints.find((l) => l.line)?.line;
+        setRunFeedback(firstLine);
+
+        clippyResults.innerHTML = lints.length > 0
+          ? lints.map((l) => `
+              <div class="clippy-lint-card">
+                <div class="clippy-lint-head">
+                  <strong class="clippy-lint-title">${l.level === "error" ? "错误" : "建议"}：${escapeHtml(l.title)}</strong>
+                  ${l.line ? `<button class="link-button" type="button" data-clippy-line="${l.line}">定位第 ${l.line} 行</button>` : ""}
+                </div>
+                ${l.help ? `<p class="clippy-lint-help">help: ${escapeHtml(l.help)}</p>` : ""}
+                ${l.url ? `<a href="${safeExternalUrl(l.url)}" target="_blank" rel="noopener noreferrer" style="font-size:0.72rem;display:inline-block;margin-top:4px;">查看 Clippy 规则说明 ↗</a>` : ""}
+              </div>
+            `).join("")
+          : `<div class="clippy-lint-card"><strong class="clippy-lint-title">编译未通过，请先修复语法错误</strong><p class="clippy-lint-help">${escapeHtml(cleanCargoStderr(data.stderr, true))}</p></div>`;
+
+        setConsole(cleanCargoStderr(data.stderr, true) || "Clippy 发现待改进项。", hasError ? "编译错误" : `Clippy ${lints.length} 条建议`, hasError ? "error" : "warn");
+      }
+    } catch (err) {
+      if (activeRun !== run) return;
+      setActiveRun(null);
+      clippySummary.textContent = "失败";
+      setConsole(`[Clippy 异常] ${err instanceof Error ? err.message : String(err)}`, "体检失败", "error");
+    }
+  }
+
+  // One-click rustfmt (reusable for course & sandbox)
+  async function formatEditor(textarea, lineNode, buttons, onApplied) {
+    if (isFormatting || activeRun || activeSandboxRun) return;
+    const original = textarea.value;
+    if (!original.trim()) return;
+    isFormatting = true;
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      const data = await postPlayground(playgroundFormatUrl, { code: original, edition: rustEdition });
       if (data.success && typeof data.code === "string") {
         if (data.code !== original) {
-          const prevPos = codeEditor.selectionStart;
-          editRange(codeEditor, 0, original.length, data.code, Math.min(prevPos, data.code.length));
-          handleEditorInput();
+          const prevPos = textarea.selectionStart;
+          editRange(textarea, 0, original.length, data.code, Math.min(prevPos, data.code.length));
+          syncEditorChrome(textarea, lineNode);
+          onApplied?.();
         }
-        formatButtons.forEach((b) => {
+        buttons.forEach((b) => {
           b.classList.add("is-formatted");
-          const lbl = b.querySelector("[data-format-label]");
-          if (lbl) lbl.textContent = "已格式化";
+          const lbl = b.querySelector("[data-format-label]") || b;
+          if (lbl.tagName === "SPAN") lbl.textContent = "已格式化";
         });
         window.setTimeout(() => {
-          formatButtons.forEach((b) => {
+          buttons.forEach((b) => {
             b.classList.remove("is-formatted");
             const lbl = b.querySelector("[data-format-label]");
             if (lbl) lbl.textContent = "格式化";
@@ -1209,27 +1542,95 @@
         }, 1400);
       } else {
         setConsoleStatus("代码存在语法错误，无法格式化", "warn");
-        formatButtons.forEach((b) => {
-          const lbl = b.querySelector("[data-format-label]");
-          if (lbl) lbl.textContent = "格式化";
-        });
       }
     } catch {
       setConsoleStatus("rustfmt 服务暂不可用", "warn");
-      formatButtons.forEach((b) => {
-        const lbl = b.querySelector("[data-format-label]");
-        if (lbl) lbl.textContent = "格式化";
-      });
     } finally {
       isFormatting = false;
-      formatButtons.forEach((b) => { b.disabled = Boolean(activeRun); });
+      buttons.forEach((b) => { b.disabled = Boolean(activeRun || activeSandboxRun); });
     }
   }
 
-  // Navigation & Lesson Loading
+  // Sandbox Execution
+  function renderSandboxTemplates() {
+    sandboxTemplates.innerHTML = `<span class="sandbox-tpl-label">预设模板</span>` +
+      SANDBOX_TEMPLATES.map((tpl) => `
+        <button class="sandbox-tpl-btn ${tpl.id === activeSandboxTemplateId ? "is-active" : ""}" type="button" data-tpl-id="${tpl.id}">${escapeHtml(tpl.label)}</button>
+      `).join("");
+  }
+
+  function setSandboxMeta(text, severity = "") {
+    sandboxMeta.textContent = text;
+    sandboxMeta.className = severity ? `run-meta status-${severity}` : "run-meta";
+  }
+
+  async function runSandbox(mode) {
+    if (activeSandboxRun) {
+      activeSandboxRun.abort();
+      activeSandboxRun = null;
+      sandboxRunBtn.dataset.running = "false";
+      setSandboxMeta("已停止");
+      return;
+    }
+    const run = new AbortController();
+    activeSandboxRun = run;
+    sandboxRunBtn.dataset.running = "true";
+    sandboxTestBtn.disabled = true;
+    sandboxClippyBtn.disabled = true;
+    setSandboxMeta(mode === "clippy" ? "Clippy 体检中..." : mode === "test" ? "运行 #[test] 中..." : "编译运行中...");
+
+    try {
+      const code = sandboxEditor.value;
+      const isClippy = mode === "clippy";
+      const data = await postPlayground(
+        isClippy ? playgroundClippyUrl : playgroundExecuteUrl,
+        isClippy
+          ? { edition: rustEdition, crateType: "bin", code }
+          : { channel: "stable", mode: "debug", edition: rustEdition, crateType: "bin", tests: mode === "test", code },
+        run.signal
+      );
+      if (activeSandboxRun !== run) return;
+
+      const timeStr = parseCompileTime(data.stderr);
+      const suffix = timeStr ? ` · ${timeStr}` : "";
+      if (isClippy) {
+        const lints = parseClippyLints(data.stderr);
+        if (data.success && lints.length === 0) {
+          sandboxOutput.textContent = "[Clippy 体检通过] 0 条警告，代码风格符合地道 Rust 规范！";
+          setSandboxMeta("Clippy 0 警告", "success");
+        } else {
+          sandboxOutput.textContent = cleanCargoStderr(data.stderr, true) || "Clippy 发现可改进之处。";
+          setSandboxMeta(data.success ? `Clippy ${lints.length} 条建议` : "编译错误", data.success ? "warn" : "error");
+        }
+      } else if (data.success) {
+        const warn = cleanCargoStderr(data.stderr, false);
+        sandboxOutput.textContent = [data.stdout?.trimEnd(), warn ? `[警告]\n${warn}` : ""].filter(Boolean).join("\n\n") || "(运行完成，无标准输出)";
+        setSandboxMeta(`${mode === "test" ? "测试通过" : "运行成功"}${suffix}`, "success");
+      } else {
+        const err = cleanCargoStderr(data.stderr, true);
+        const hint = explainRustDiagnostic(err, false);
+        sandboxOutput.textContent = [data.stdout?.trimEnd(), err, hint ? `[诊断提示] ${hint}` : ""].filter(Boolean).join("\n\n");
+        setSandboxMeta(`执行失败${suffix}`, "error");
+      }
+    } catch (err) {
+      if (activeSandboxRun !== run) return;
+      sandboxOutput.textContent = `[异常] ${err instanceof Error ? err.message : String(err)}`;
+      setSandboxMeta("失败", "error");
+    } finally {
+      if (activeSandboxRun === run) {
+        activeSandboxRun = null;
+        sandboxRunBtn.dataset.running = "false";
+        sandboxTestBtn.disabled = false;
+        sandboxClippyBtn.disabled = false;
+      }
+    }
+  }
+
+  // Lesson Loading
   function loadLesson(index) {
     if (!lessons[index] || isLessonLocked(index)) return;
     cancelRun();
+    closeChapterPopover({ immediate: true });
     currentLessonIndex = index;
     const lesson = getCurrentLesson();
     const source = draftStore.load(lesson);
@@ -1240,20 +1641,22 @@
     codeEditor.scrollLeft = 0;
     syncEditorChrome(codeEditor, editorLines);
     lessonColumn.scrollTop = 0;
-    practiceColumn.scrollTop = 0;
 
     if (focusLessonTitle) focusLessonTitle.textContent = `第 ${index + 1} 章 · ${lesson.title}`;
     if (answerLessonTitle) answerLessonTitle.textContent = `第 ${index + 1} 章 · ${lesson.title}`;
 
+    updateChapterHeaderNav(lesson, index);
     renderLevels();
-    if (!catalogToggle.offsetWidth) {
-      levelList.querySelector(".level-item.is-active")?.scrollIntoView({ block: "nearest" });
-    }
     renderLessonContent(lesson, index);
     renderAnswerContent(lesson);
     renderTestCases(lesson);
+    resetClippyPanel(lesson);
+    setDockTab("output");
     setRunFeedback();
-    setConsole("", source !== (lesson.starterCode ?? "") ? "草稿已恢复" : "等待运行");
+    const initialMsg = lesson.challengeType === "fix" && source === (lesson.starterCode ?? "")
+      ? `修错挑战 (${lesson.expectedStarterError})：先点「运行」直面真实编译器报错，再借助左侧内存图谱修复代码。`
+      : "";
+    setConsole(initialMsg, source !== (lesson.starterCode ?? "") ? "草稿已恢复" : "等待运行");
     renderDraftFeedback();
     setAnswerDrawer(false);
     setNextLessonAction(index < completedLessons ? index + 1 : -1);
@@ -1265,11 +1668,9 @@
   // Answer Drawer
   function syncAnswerDrawerBounds() {
     if (!lessonColumn || !practiceColumn) return;
-    const sidebar = courseNav && courseNav.offsetWidth > 0 ? courseNav.getBoundingClientRect() : null;
     const lessonRect = lessonColumn.getBoundingClientRect();
     const practiceRect = practiceColumn.getBoundingClientRect();
-    const leftEdge = sidebar ? Math.min(sidebar.left, lessonRect.left) : lessonRect.left;
-    const left = Math.max(10, leftEdge);
+    const left = Math.max(10, lessonRect.left);
     const safeRight = Math.min(lessonRect.right, practiceRect.left - 10);
     const right = Math.max(10, window.innerWidth - safeRight);
     document.documentElement.style.setProperty("--answer-drawer-left", `${left}px`);
@@ -1284,40 +1685,45 @@
     answerDrawer.inert = !open;
     showAnswer.classList.toggle("is-active", open);
     showAnswer.setAttribute("aria-pressed", open ? "true" : "false");
-    showAnswer.innerHTML = open ? `${iconCloseSvg}<span>隐藏答案</span>` : `${iconBookOpenSvg}<span>查看答案</span>`;
+    showAnswer.innerHTML = open ? `${iconCloseSvg}<span>隐藏</span>` : `${iconBookOpenSvg}<span>答案</span>`;
   }
 
-  // Collapsible Sidebar Rail (zero Frame-0 jitter)
-  function setRailCollapsed(collapsed, { persist = true, animate = true } = {}) {
-    const root = document.documentElement;
-    if (animate) {
-      root.classList.add("is-rail-animating");
-      void studyGrid.offsetWidth;
-      window.clearTimeout(railAnimTimer);
-      railAnimTimer = window.setTimeout(() => {
-        root.classList.remove("is-rail-animating");
-        syncAnswerDrawerBounds();
-      }, 320);
-    }
-    if (collapsed) root.dataset.rail = "collapsed";
-    else delete root.dataset.rail;
-    if (courseNav) courseNav.inert = collapsed;
-    if (railToggle) {
-      const label = collapsed ? "展开课程目录" : "收起课程目录";
-      railToggle.setAttribute("aria-expanded", String(!collapsed));
-      railToggle.setAttribute("aria-label", label);
-      railToggle.title = label;
-    }
-    if (persist) {
-      try { localStorage.setItem(railStorageKey, collapsed ? "collapsed" : "expanded"); } catch {}
-    }
-    if (!animate) syncAnswerDrawerBounds();
+  // Resizable 2-Pane Splitter
+  function initPaneSplitter() {
+    try {
+      const saved = Number(localStorage.getItem(splitStorageKey));
+      if (saved >= 32 && saved <= 58) studyGrid.style.setProperty("--left-pane", `${saved}%`);
+    } catch {}
+
+    let dragging = false;
+    paneSplitter.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      document.body.classList.add("is-resizing");
+      paneSplitter.setPointerCapture(e.pointerId);
+    });
+    paneSplitter.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const rect = studyGrid.getBoundingClientRect();
+      const pct = Math.max(32, Math.min(58, ((e.clientX - rect.left) / rect.width) * 100));
+      studyGrid.style.setProperty("--left-pane", `${pct.toFixed(1)}%`);
+      syncEditorChrome(codeEditor, editorLines);
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      document.body.classList.remove("is-resizing");
+      const val = parseFloat(studyGrid.style.getPropertyValue("--left-pane"));
+      if (Number.isFinite(val)) {
+        try { localStorage.setItem(splitStorageKey, val.toFixed(1)); } catch {}
+      }
+      syncAnswerDrawerBounds();
+    };
+    paneSplitter.addEventListener("pointerup", endDrag);
+    paneSplitter.addEventListener("pointercancel", endDrag);
   }
 
-  // Focus Mode (<dialog> with symmetric open/close)
-  function isFocusOpen() {
-    return Boolean(focusModal && focusModal.matches(":modal"));
-  }
+  // Focus Mode
+  function isFocusOpen() { return Boolean(focusModal && focusModal.matches(":modal")); }
 
   function setFocusMode(open, { immediate = false } = {}) {
     if (!focusModal || typeof focusModal.showModal !== "function") return;
@@ -1343,21 +1749,18 @@
       if (focusModal.matches(":modal")) focusModal.close();
       focusModal.setAttribute("open", "");
       syncEditorChrome(codeEditor, editorLines);
-      if (focusOpener && typeof focusOpener.focus === "function") {
-        focusOpener.focus({ preventScroll: true });
-      }
+      if (focusOpener && typeof focusOpener.focus === "function") focusOpener.focus({ preventScroll: true });
       focusOpener = null;
     };
-    if (immediate || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      finalize();
-    } else {
+    if (immediate || matchMedia("(prefers-reduced-motion: reduce)").matches) finalize();
+    else {
       focusModal.classList.add("is-closing");
       window.clearTimeout(focusCloseTimer);
       focusCloseTimer = window.setTimeout(finalize, 130);
     }
   }
 
-  // Apple Sheets (Cheatsheet & Confirm)
+  // Sheets (Cheatsheet & Confirm)
   function renderCheatsheet(category = activeCheatsheetCat) {
     activeCheatsheetCat = category;
     cheatsheetTabs.querySelectorAll(".cheat-tab").forEach((tab) => {
@@ -1365,9 +1768,7 @@
       tab.classList.toggle("is-active", sel);
       tab.setAttribute("aria-selected", String(sel));
     });
-    const items = category === "all"
-      ? RUST_CHEATSHEET
-      : RUST_CHEATSHEET.filter((i) => i.cat === category);
+    const items = category === "all" ? RUST_CHEATSHEET : RUST_CHEATSHEET.filter((i) => i.cat === category);
     cheatsheetGrid.innerHTML = items.map((item, idx) => `
       <section class="cheat-card" data-cheat-index="${idx}">
         <div class="cheat-card-top">
@@ -1386,6 +1787,7 @@
 
   function openSheet(modal, opener) {
     if (!modal) return;
+    closeChapterPopover({ immediate: true });
     if (activeSheet && activeSheet !== modal) closeSheet(activeSheet, { restoreFocus: false });
     activeSheet = modal;
     sheetOpener = opener || document.activeElement;
@@ -1408,9 +1810,7 @@
     const finish = () => { if (!modal.classList.contains("is-open")) modal.hidden = true; };
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
     else window.setTimeout(finish, 170);
-    if (restoreFocus && opener && typeof opener.focus === "function") {
-      opener.focus({ preventScroll: true });
-    }
+    if (restoreFocus && opener && typeof opener.focus === "function") opener.focus({ preventScroll: true });
   }
 
   function openConfirmSheet({ title, description, confirmLabel, onConfirm, opener }) {
@@ -1421,13 +1821,10 @@
     openSheet(confirmModal, opener);
   }
 
-  // Theme Toggle (with View Transitions)
+  // Theme
   function setTheme(theme) {
     document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem(themeStorageKey, theme);
-      localStorage.setItem("pursuing-coding.theme", theme);
-    } catch {}
+    try { localStorage.setItem(themeStorageKey, theme); localStorage.setItem("pursuing-coding.theme", theme); } catch {}
     const meta = document.querySelector("#themeColor");
     if (meta) meta.content = theme === "dark" ? "#0c0a12" : "#fbf3f3";
     themeToggle.title = theme === "dark" ? "切换到浅色模式" : "切换到深色模式";
@@ -1439,9 +1836,7 @@
     const root = document.documentElement;
     if (typeof document.startViewTransition === "function") {
       root.classList.add("is-theme-switching");
-      document.startViewTransition(() => setTheme(nextTheme)).finished.finally(() => {
-        root.classList.remove("is-theme-switching");
-      });
+      document.startViewTransition(() => setTheme(nextTheme)).finished.finally(() => root.classList.remove("is-theme-switching"));
       return;
     }
     root.classList.add("is-theme-fading");
@@ -1449,7 +1844,7 @@
     window.setTimeout(() => root.classList.remove("is-theme-fading"), 240);
   }
 
-  // Editor Editing Helpers (undo-safe)
+  // Shared Editor Editing Ergonomics
   const indent = "    ";
   function editRange(textarea, start, end, replacement, selStart, selEnd = selStart, dir = "none") {
     textarea.focus();
@@ -1462,9 +1857,7 @@
     textarea.setSelectionRange(selStart, selEnd, dir);
   }
 
-  function lineStartAt(value, offset) {
-    return offset ? value.lastIndexOf("\n", offset - 1) + 1 : 0;
-  }
+  function lineStartAt(value, offset) { return offset ? value.lastIndexOf("\n", offset - 1) + 1 : 0; }
 
   function jumpToEditorLine(line) {
     const lines = codeEditor.value.split("\n");
@@ -1478,7 +1871,7 @@
     syncLineScroll(codeEditor, editorLines);
   }
 
-  function handleEditorInput() {
+  function handleCourseEditorInput() {
     const lesson = getCurrentLesson();
     syncEditorChrome(codeEditor, editorLines);
     if (lesson) {
@@ -1489,127 +1882,154 @@
     }
   }
 
-  function handleEditorKeydown(event) {
-    if (event.isComposing) return;
-    const mod = event.metaKey || event.ctrlKey;
-
-    if (mod && event.key === "Enter") {
-      event.preventDefault();
-      if (event.shiftKey) submitVerification();
-      else runMainCode();
-      return;
-    }
-
-    if (mod && event.key === "/") {
-      event.preventDefault();
-      const { value, selectionStart: start, selectionEnd: end } = codeEditor;
-      const blockStart = lineStartAt(value, start);
-      const blockEndIdx = value.indexOf("\n", end);
-      const blockEnd = blockEndIdx < 0 ? value.length : blockEndIdx;
-      const lines = value.slice(blockStart, blockEnd).split("\n");
-      const allCommented = lines.every((l) => !l.trim() || /^\s*\/\//.test(l));
-      const updated = lines.map((l) => {
-        if (!l.trim()) return l;
-        return allCommented ? l.replace(/^(\s*)\/\/\s?/, "$1") : l.replace(/^(\s*)/, "$1// ");
-      }).join("\n");
-      editRange(codeEditor, blockStart, blockEnd, updated, blockStart, blockStart + updated.length);
-      handleEditorInput();
-      return;
-    }
-
-    if (event.key === "Tab") {
-      event.preventDefault();
-      const { value, selectionStart: start, selectionEnd: end } = codeEditor;
-      if (!event.shiftKey && start === end) {
-        editRange(codeEditor, start, end, indent, start + indent.length);
-      } else {
+  function makeEditorKeydownHandler(textarea, onInput, onRun, onSubmit) {
+    return (event) => {
+      if (event.isComposing) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.key === "Enter") {
+        event.preventDefault();
+        if (event.shiftKey && onSubmit) onSubmit();
+        else onRun?.();
+        return;
+      }
+      if (mod && event.key === "/") {
+        event.preventDefault();
+        const { value, selectionStart: start, selectionEnd: end } = textarea;
         const blockStart = lineStartAt(value, start);
         const blockEndIdx = value.indexOf("\n", end);
         const blockEnd = blockEndIdx < 0 ? value.length : blockEndIdx;
         const lines = value.slice(blockStart, blockEnd).split("\n");
-        const updated = lines.map((l) => event.shiftKey ? l.replace(/^ {1,4}/, "") : indent + l).join("\n");
-        editRange(codeEditor, blockStart, blockEnd, updated, blockStart, blockStart + updated.length);
+        const allCommented = lines.every((l) => !l.trim() || /^\s*\/\//.test(l));
+        const updated = lines.map((l) => !l.trim() ? l : allCommented ? l.replace(/^(\s*)\/\/\s?/, "$1") : l.replace(/^(\s*)/, "$1// ")).join("\n");
+        editRange(textarea, blockStart, blockEnd, updated, blockStart, blockStart + updated.length);
+        onInput();
+        return;
       }
-      handleEditorInput();
-      return;
-    }
-
-    if (event.key === "Enter") {
-      const { value, selectionStart: start, selectionEnd: end } = codeEditor;
-      if (start === end) {
+      if (event.key === "Tab") {
+        event.preventDefault();
+        const { value, selectionStart: start, selectionEnd: end } = textarea;
+        if (!event.shiftKey && start === end) {
+          editRange(textarea, start, end, indent, start + indent.length);
+        } else {
+          const blockStart = lineStartAt(value, start);
+          const blockEndIdx = value.indexOf("\n", end);
+          const blockEnd = blockEndIdx < 0 ? value.length : blockEndIdx;
+          const lines = value.slice(blockStart, blockEnd).split("\n");
+          const updated = lines.map((l) => event.shiftKey ? l.replace(/^ {1,4}/, "") : indent + l).join("\n");
+          editRange(textarea, blockStart, blockEnd, updated, blockStart, blockStart + updated.length);
+        }
+        onInput();
+        return;
+      }
+      if (event.key === "Enter" && textarea.selectionStart === textarea.selectionEnd) {
+        const { value, selectionStart: start } = textarea;
         const ls = lineStartAt(value, start);
         const baseIndent = (value.slice(ls, start).match(/^[ \t]*/) || [""])[0];
-        const prev = value[start - 1];
-        const next = value[start];
+        const prev = value[start - 1], next = value[start];
         if (prev === "{" && next === "}") {
           event.preventDefault();
           const insert = `\n${baseIndent}${indent}\n${baseIndent}`;
-          editRange(codeEditor, start, end, insert, start + 1 + baseIndent.length + indent.length);
-          handleEditorInput();
+          editRange(textarea, start, start, insert, start + 1 + baseIndent.length + indent.length);
+          onInput();
           return;
         }
         if (prev === "{" || prev === "(" || prev === "[") {
           event.preventDefault();
           const insert = `\n${baseIndent}${indent}`;
-          editRange(codeEditor, start, end, insert, start + insert.length);
-          handleEditorInput();
+          editRange(textarea, start, start, insert, start + insert.length);
+          onInput();
           return;
         }
         if (baseIndent) {
           event.preventDefault();
           const insert = `\n${baseIndent}`;
-          editRange(codeEditor, start, end, insert, start + insert.length);
-          handleEditorInput();
+          editRange(textarea, start, start, insert, start + insert.length);
+          onInput();
           return;
         }
       }
-    }
+      const pairs = { "{": "}", "(": ")", "[": "]", '"': '"' };
+      if (!mod && !event.altKey && pairs[event.key]) {
+        const { value, selectionStart: start, selectionEnd: end } = textarea;
+        const close = pairs[event.key];
+        if (event.key === '"' && start === end && value[start] === '"') {
+          event.preventDefault();
+          textarea.setSelectionRange(start + 1, start + 1);
+          return;
+        }
+        if (start !== end) {
+          event.preventDefault();
+          editRange(textarea, start, end, `${event.key}${value.slice(start, end)}${close}`, start + 1, end + 1);
+          onInput();
+          return;
+        }
+        const next = value[start] || "";
+        if (!next || /[\s)\]},;.]/.test(next)) {
+          event.preventDefault();
+          editRange(textarea, start, end, `${event.key}${close}`, start + 1);
+          onInput();
+        }
+      }
+    };
+  }
 
-    // Smart pairs for Rust (intentionally omits single-quote ' so lifetimes like 'a type smoothly!)
-    const pairs = { "{": "}", "(": ")", "[": "]", '"': '"' };
-    if (!mod && !event.altKey && pairs[event.key]) {
-      const { value, selectionStart: start, selectionEnd: end } = codeEditor;
-      const close = pairs[event.key];
-      if (event.key === '"' && start === end && value[start] === '"') {
-        event.preventDefault();
-        codeEditor.setSelectionRange(start + 1, start + 1);
-        return;
-      }
-      if (start !== end) {
-        event.preventDefault();
-        const selected = value.slice(start, end);
-        editRange(codeEditor, start, end, `${event.key}${selected}${close}`, start + 1, end + 1);
-        handleEditorInput();
-        return;
-      }
-      const next = value[start] || "";
-      if (!next || /[\s)\]},;.]/.test(next)) {
-        event.preventDefault();
-        editRange(codeEditor, start, end, `${event.key}${close}`, start + 1);
-        handleEditorInput();
-        return;
-      }
-    }
+  function downloadText(filename, content) {
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
   }
 
   function initFocusModality() {
     const root = document.documentElement;
     const keys = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape", "F6"]);
     document.addEventListener("keydown", (e) => { if (keys.has(e.key)) root.classList.add("is-keyboard-nav"); }, true);
-    document.addEventListener("pointerdown", () => { root.classList.remove("is-keyboard-nav"); }, true);
+    document.addEventListener("pointerdown", () => root.classList.remove("is-keyboard-nav"), true);
   }
 
-  // Event Wiring
   function bindEvents() {
+    modeSwitch.addEventListener("click", (e) => {
+      const tab = e.target.closest(".mode-tab[data-mode]");
+      if (tab) setAppMode(tab.dataset.mode);
+    });
+
+    chapterTrigger.addEventListener("click", () => {
+      if (chapterPopover.hidden) openChapterPopover();
+      else closeChapterPopover();
+    });
+    prevChapterBtn.addEventListener("click", () => { if (currentLessonIndex > 0) loadLesson(currentLessonIndex - 1); });
+    nextChapterBtn.addEventListener("click", () => {
+      if (currentLessonIndex + 1 < totalLessons && !isLessonLocked(currentLessonIndex + 1)) loadLesson(currentLessonIndex + 1);
+    });
+
     levelList.addEventListener("click", (e) => {
       const btn = e.target.closest(".level-item[data-lesson-index]");
       if (!btn || btn.disabled) return;
       loadLesson(Number(btn.dataset.lessonIndex));
-      studyGrid.classList.remove("catalog-open");
-      catalogToggle.setAttribute("aria-expanded", "false");
     });
 
-    courseNav.addEventListener("scroll", scheduleStickyStageSync, { passive: true });
+    document.addEventListener("pointerdown", (e) => {
+      if (!chapterPopover.hidden && !chapterPopover.contains(e.target) && !chapterTrigger.contains(e.target)) {
+        closeChapterPopover();
+      }
+    });
+
+    dockTabs.addEventListener("click", (e) => {
+      const tab = e.target.closest(".dock-tab[data-dock-tab]");
+      if (tab) setDockTab(tab.dataset.dockTab);
+    });
+
+    toggleDockSize.addEventListener("click", () => {
+      practiceColumn.classList.toggle("is-dock-expanded");
+      window.setTimeout(() => syncEditorChrome(codeEditor, editorLines), 250);
+    });
+
+    clippyResults.addEventListener("click", (e) => {
+      if (e.target.closest("#runClippyInline")) { runCourseClippy(); return; }
+      const jump = e.target.closest("[data-clippy-line]");
+      if (jump) jumpToEditorLine(Number(jump.dataset.clippyLine));
+    });
 
     testCaseList.addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-test-case-id]");
@@ -1638,23 +2058,50 @@
       if (tab) renderCheatsheet(tab.dataset.cat);
     });
 
-    codeEditor.addEventListener("input", handleEditorInput);
-    codeEditor.addEventListener("keydown", handleEditorKeydown);
+    // Course editor events
+    codeEditor.addEventListener("input", handleCourseEditorInput);
+    codeEditor.addEventListener("keydown", makeEditorKeydownHandler(codeEditor, handleCourseEditorInput, runMainCode, submitVerification));
     codeEditor.addEventListener("scroll", () => syncLineScroll(codeEditor, editorLines));
-    codeEditor.addEventListener("compositionstart", () => {
-      codeEditor.closest(".editor-container")?.classList.add("is-composing");
+    codeEditor.addEventListener("compositionstart", () => codeEditor.closest(".editor-container")?.classList.add("is-composing"));
+    codeEditor.addEventListener("compositionend", () => { codeEditor.closest(".editor-container")?.classList.remove("is-composing"); syncEditorChrome(codeEditor, editorLines); });
+
+    // Sandbox editor events
+    const onSandboxInput = () => {
+      syncEditorChrome(sandboxEditor, sandboxLines);
+      try { localStorage.setItem(sandboxStorageKey, sandboxEditor.value); } catch {}
+    };
+    sandboxEditor.addEventListener("input", onSandboxInput);
+    sandboxEditor.addEventListener("keydown", makeEditorKeydownHandler(sandboxEditor, onSandboxInput, () => runSandbox("main"), () => runSandbox("test")));
+    sandboxEditor.addEventListener("scroll", () => syncLineScroll(sandboxEditor, sandboxLines, sandboxHighlight));
+
+    sandboxTemplates.addEventListener("click", (e) => {
+      const btn = e.target.closest(".sandbox-tpl-btn[data-tpl-id]");
+      if (!btn) return;
+      const tpl = SANDBOX_TEMPLATES.find((t) => t.id === btn.dataset.tplId);
+      if (!tpl) return;
+      activeSandboxTemplateId = tpl.id;
+      renderSandboxTemplates();
+      sandboxEditor.value = tpl.code;
+      onSandboxInput();
+      sandboxOutput.textContent = "";
+      setSandboxMeta(`已加载：${tpl.label}`);
     });
-    codeEditor.addEventListener("compositionend", () => {
-      codeEditor.closest(".editor-container")?.classList.remove("is-composing");
-      syncEditorChrome(codeEditor, editorLines);
-    });
+
+    sandboxRunBtn.addEventListener("click", () => runSandbox("main"));
+    sandboxTestBtn.addEventListener("click", () => runSandbox("test"));
+    sandboxClippyBtn.addEventListener("click", () => runSandbox("clippy"));
+    sandboxFormatBtn.addEventListener("click", () => formatEditor(sandboxEditor, sandboxLines, [sandboxFormatBtn], onSandboxInput));
+    sandboxDownloadBtn.addEventListener("click", () => downloadText("sandbox.rs", sandboxEditor.value));
+    sandboxClearBtn.addEventListener("click", () => { sandboxOutput.textContent = ""; setSandboxMeta("已清空"); });
 
     runButtons.forEach((btn) => btn.addEventListener("click", () => {
       if (activeRun) { cancelRun(); setConsoleStatus("已停止等待"); }
       else runMainCode();
     }));
 
-    formatButtons.forEach((btn) => btn.addEventListener("click", formatCurrentCode));
+    formatButtons.forEach((btn) => btn.addEventListener("click", () => formatEditor(codeEditor, editorLines, [...formatButtons], handleCourseEditorInput)));
+    runClippyBtn.addEventListener("click", runCourseClippy);
+    focusClippy?.addEventListener("click", runCourseClippy);
     submitTask.addEventListener("click", submitVerification);
     focusSubmit?.addEventListener("click", submitVerification);
 
@@ -1663,68 +2110,27 @@
       if (Number.isInteger(idx) && lessons[idx]) loadLesson(idx);
     });
 
-    locateButtons.forEach((btn) => btn.addEventListener("click", () => {
-      if (errorLine) jumpToEditorLine(errorLine);
-    }));
-
-    document.querySelector("#clearConsole").addEventListener("click", () => {
-      setRunFeedback();
-      setConsole("", "已清空");
-    });
-
-    document.querySelector("#downloadCode").addEventListener("click", () => {
-      const lesson = getCurrentLesson();
-      const name = `chapter-${String(lesson.id).padStart(2, "0")}.rs`;
-      const blob = new Blob([codeEditor.value], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-
+    locateButtons.forEach((btn) => btn.addEventListener("click", () => { if (errorLine) jumpToEditorLine(errorLine); }));
+    document.querySelector("#clearConsole").addEventListener("click", () => { setRunFeedback(); setConsole("", "已清空"); });
+    document.querySelector("#downloadCode").addEventListener("click", () => downloadText(`chapter-${String(getCurrentLesson().id).padStart(2, "0")}.rs`, codeEditor.value));
     document.querySelector("#downloadDrafts").addEventListener("click", () => {
       const lesson = getCurrentLesson();
       const { sources } = draftStore.status(lesson, codeEditor.value);
-      const content = sources.map((s, i) => `// === Version ${i + 1} ===\n${s}`).join("\n\n");
-      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `chapter-${String(lesson.id).padStart(2, "0")}-drafts.rs`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadText(`chapter-${String(lesson.id).padStart(2, "0")}-drafts.rs`, sources.map((s, i) => `// === Version ${i + 1} ===\n${s}`).join("\n\n"));
     });
 
-    railToggle.addEventListener("click", () => {
-      setRailCollapsed(document.documentElement.dataset.rail !== "collapsed");
-    });
-
-    catalogToggle.addEventListener("click", () => {
-      const open = studyGrid.classList.toggle("catalog-open");
-      catalogToggle.setAttribute("aria-expanded", String(open));
-    });
-
-    themeToggle.addEventListener("click", () => {
-      const isDark = document.documentElement.dataset.theme === "dark";
-      toggleThemeSmoothly(isDark ? "light" : "dark");
-    });
-
-    showAnswer.addEventListener("click", () => {
-      setAnswerDrawer(!answerDrawer.classList.contains("is-open"));
-    });
+    themeToggle.addEventListener("click", () => toggleThemeSmoothly(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+    showAnswer.addEventListener("click", () => setAnswerDrawer(!answerDrawer.classList.contains("is-open")));
     closeAnswer.addEventListener("click", () => setAnswerDrawer(false));
 
     copyAnswerBtn.addEventListener("click", async () => {
-      const code = getCurrentLesson()?.answerCode || "";
-      if (await copyToClipboard(code)) attachCopyButtonFeedback(copyAnswerBtn, "复制代码");
+      if (await copyToClipboard(getCurrentLesson()?.answerCode || "")) attachCopyButtonFeedback(copyAnswerBtn, "复制代码");
     });
 
     applyAnswerBtn.addEventListener("click", () => {
       const code = getCurrentLesson()?.answerCode || "";
       editRange(codeEditor, 0, codeEditor.value.length, code, 0);
-      handleEditorInput();
+      handleCourseEditorInput();
       setAnswerDrawer(false);
       setConsoleStatus("已填入参考实现");
     });
@@ -1734,10 +2140,7 @@
     focusModal.addEventListener("cancel", (e) => { e.preventDefault(); setFocusMode(false); });
     focusModal.addEventListener("click", (e) => { if (e.target === focusModal) setFocusMode(false); });
 
-    btnCheatsheet.addEventListener("click", () => {
-      renderCheatsheet(activeCheatsheetCat);
-      openSheet(cheatsheetModal, btnCheatsheet);
-    });
+    btnCheatsheet.addEventListener("click", () => { renderCheatsheet(activeCheatsheetCat); openSheet(cheatsheetModal, btnCheatsheet); });
     btnCloseCheatsheet.addEventListener("click", () => closeSheet(cheatsheetModal));
     cheatsheetModal.addEventListener("click", (e) => { if (e.target === cheatsheetModal) closeSheet(cheatsheetModal); });
 
@@ -1766,7 +2169,7 @@
     resetProgress.addEventListener("click", () => {
       openConfirmSheet({
         title: "重置全部学习进度",
-        description: "将清空全部 28 章的通关记录与代码草稿，从第 1 章重新开始。",
+        description: "将清空全部 28 章的通关记录、精锻徽章与代码草稿，从第 1 章重新开始。",
         confirmLabel: "全部重置",
         opener: resetProgress,
         onConfirm: () => {
@@ -1778,11 +2181,13 @@
           passedTestCaseIdsByLessonId = {};
           failedTestCaseIdsByLessonId = {};
           selectedTestCaseIdByLessonId = {};
+          clippyCleanLessonIds = new Set();
+          forgedLessonIds = new Set();
           completedLessons = 0;
           writeStoredProgress();
           renderProgress();
           loadLesson(0);
-          setConsole("已清除全部草稿与学习进度。", "已重置");
+          setConsole("已清除全部草稿、通关记录与精锻徽章。", "已重置");
         }
       });
     });
@@ -1799,14 +2204,14 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        if (!chapterPopover.hidden) { e.preventDefault(); closeChapterPopover(); return; }
         if (activeSheet) { e.preventDefault(); closeSheet(activeSheet); return; }
         if (answerDrawer.classList.contains("is-open")) { e.preventDefault(); setAnswerDrawer(false); return; }
       }
       if (e.key === "Tab" && activeSheet) {
         const focusables = [...activeSheet.querySelectorAll("button:not([disabled]), [tabindex]:not([tabindex='-1'])")];
-        if (focusables.length > 0) {
-          const first = focusables[0];
-          const last = focusables[focusables.length - 1];
+        if (focusables.length) {
+          const first = focusables[0], last = focusables[focusables.length - 1];
           if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
           else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
         }
@@ -1814,35 +2219,41 @@
     });
 
     window.addEventListener("resize", () => {
+      syncModeThumb();
+      positionChapterPopover();
       syncAnswerDrawerBounds();
       syncLineScroll(codeEditor, editorLines);
+      if (appMode === "sandbox") syncLineScroll(sandboxEditor, sandboxLines, sandboxHighlight);
     });
   }
 
-  // Bootstrap
   function init() {
     initFocusModality();
     readStoredProgress();
     draftStore = RustDrafts.create(lessons, progressResetId, renderDraftFeedback);
 
-    const isDark = document.documentElement.dataset.theme === "dark";
-    setTheme(isDark ? "dark" : "light");
-    if (document.documentElement.dataset.rail === "collapsed") {
-      setRailCollapsed(true, { persist: false, animate: false });
-    }
+    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    initPaneSplitter();
 
     if (typeof EditorCaret !== "undefined") {
       EditorCaret.attach(codeEditor, document.querySelector("#editorHighlight"));
+      EditorCaret.attach(sandboxEditor, sandboxHighlight);
     }
 
     const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
     const shortcuts = document.querySelector("#footerShortcuts");
-    if (shortcuts && !isMac) {
-      shortcuts.textContent = "Ctrl+Enter 运行 · Ctrl+Shift+Enter 提交 · Ctrl+/ 注释";
-    }
+    if (shortcuts && !isMac) shortcuts.textContent = "Ctrl+Enter 运行 · Ctrl+Shift+Enter 验证 · Ctrl+/ 注释";
+
+    // Init sandbox editor
+    renderSandboxTemplates();
+    let savedSandbox = "";
+    try { savedSandbox = localStorage.getItem(sandboxStorageKey) || ""; } catch {}
+    sandboxEditor.value = savedSandbox || SANDBOX_TEMPLATES[0].code;
+    syncEditorChrome(sandboxEditor, sandboxLines);
 
     renderProgress();
     bindEvents();
+    requestAnimationFrame(syncModeThumb);
 
     let startIndex = 0;
     try {

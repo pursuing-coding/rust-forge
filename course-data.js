@@ -465,7 +465,7 @@ fn is_prime(n: u32) -> bool {
     }
     let mut d = 2u32;
     while d <= n / d {
-        if n % d == 0 {
+        if n.is_multiple_of(d) {
             return false;
         }
         d += 1;
@@ -507,6 +507,8 @@ fn main() {
       stage: 2,
       title: "所有权与移动语义（Move vs Copy）",
       difficulty: "核心",
+      challengeType: "fix",
+      expectedStarterError: "E0382",
       estimatedMinutes: 14,
       verifyMode: "test",
       goals: [
@@ -548,24 +550,22 @@ println!("{s2} & {s3}");
 实现下面两个函数，体验所有权转移与独立副本构造：
 1. \`take_and_shout(s: String) -> String\`：接管 \`s\` 的所有权，去除首尾空白、转为全大写，并在末尾追加一个 \`!\` 后返回新所有权。
 2. \`duplicate_with_tag(s: &str, tag: &str) -> (String, String)\`：返回两份独立的 \`String\`：第一份是原文，第二份格式为 \`"[{tag}] {s}"\`。`,
-      starterCode: `fn take_and_shout(s: String) -> String {
-    // TODO: 去除首尾空白、转大写并追加 '!'
-    let _ = s;
-    String::new()
+      starterCode: `// 修错挑战 (E0382)：点击「运行代码」看看编译器为何拒绝这段代码，再修复所有权问题！
+fn take_and_shout(s: String) -> String {
+    format!("{}!", s.trim().to_uppercase())
 }
 
 fn duplicate_with_tag(s: &str, tag: &str) -> (String, String) {
-    // TODO: 返回 (原字符串拷贝, "[tag] 原字符串")
-    let _ = (s, tag);
-    (String::new(), String::new())
+    let owned = s.to_string();
+    let first = owned; // owned 所有权在这里被 Move 走了
+    let tagged = format!("[{tag}] {owned}"); // ❌ E0382: borrow of moved value
+    (first, tagged)
 }
 
 fn main() {
     let raw = String::from("  rust forge  ");
     let shouted = take_and_shout(raw);
-    // 注意：raw 的所有权已移入 take_and_shout，这里不能再使用 raw
-    println!("{shouted}");
-    println!("{:?}", duplicate_with_tag("ready", "INFO"));
+    println!("raw={raw}, shouted={shouted}"); // ❌ raw 已移入函数
 }
 `,
       answerCode: `fn take_and_shout(s: String) -> String {
@@ -609,6 +609,8 @@ fn main() {
       stage: 2,
       title: "不可变借用与可变借用",
       difficulty: "核心",
+      challengeType: "fix",
+      expectedStarterError: "E0596",
       estimatedMinutes: 14,
       verifyMode: "test",
       goals: [
@@ -650,20 +652,20 @@ fn add_bonus(scores: &mut Vec<i32>, bonus: i32) {
 
 实现以下两个函数：
 1. \`count_words(text: &str) -> usize\`：按空白分隔统计单词个数（空字符串或全空白返回 \`0\`）。
-2. \`normalize_scores(scores: &mut Vec<i32>)\`：原地将每个分数裁剪到 \`0..=100\`（小于 0 置为 0，大于 100 置为 100）。`,
-      starterCode: `fn count_words(text: &str) -> usize {
-    // TODO: 统计以空白分隔的单词数量
-    let _ = text;
-    0
+2. \`normalize_scores(scores: &mut [i32])\`：原地将每个分数裁剪到 \`0..=100\`（小于 0 置为 0，大于 100 置为 100）。`,
+      starterCode: `// 修错挑战 (E0596)：补全可变借用权限，并完成 normalize_scores 原地裁剪
+fn count_words(text: &str) -> usize {
+    text.split_whitespace().count()
 }
 
-fn normalize_scores(scores: &mut Vec<i32>) {
-    // TODO: 原地将 scores 中的每个元素限制在 0..=100
-    let _ = scores;
+fn normalize_scores(scores: &[i32]) { // ❌ 不可变引用无法原地修改
+    for score in scores.iter_mut() {
+        *score = (*score).clamp(0, 100);
+    }
 }
 
 fn main() {
-    let mut scores = vec![-10, 65, 120, 88];
+    let scores = vec![-10, 65, 120, 88]; // ❌ 这里也缺少 mut
     normalize_scores(&mut scores);
     println!("words={}, scores={:?}", count_words("hello  rust\tworld"), scores);
 }
@@ -672,7 +674,7 @@ fn main() {
     text.split_whitespace().count()
 }
 
-fn normalize_scores(scores: &mut Vec<i32>) {
+fn normalize_scores(scores: &mut [i32]) {
     for score in scores.iter_mut() {
         *score = (*score).clamp(0, 100);
     }
@@ -807,6 +809,8 @@ fn main() {
       stage: 2,
       title: "借用检查器实战排错（NLL 与拆分借用）",
       difficulty: "核心",
+      challengeType: "fix",
+      expectedStarterError: "E0502",
       estimatedMinutes: 14,
       verifyMode: "test",
       goals: [
@@ -850,14 +854,20 @@ items.push(format!("copy:{first}")); // E0502!
 实现以下两个安全通过借用检查的函数：
 1. \`append_summary(items: &mut Vec<String>) -> usize\`：若 \`items\` 非空，在末尾追加一条 \`"count=数量,first=首项"\`；若为空，追加 \`"count=0,first=none"\`。最后返回追加后的总长度。
 2. \`swap_ends(nums: &mut [i32])\`：当切片长度 \`>= 2\` 时，原地交换首元素与尾元素；长度不足 2 时什么都不做。`,
-      starterCode: `fn append_summary(items: &mut Vec<String>) -> usize {
-    // TODO: 先提取首项与长度（结束不可变借用），再 push 汇总字符串，最后返回新长度
-    let _ = items;
-    0
+      starterCode: `// 修错挑战 (E0502)：先运行看看借用检查器的报错，再借助 NLL 结束只读借用并补全 swap_ends
+fn append_summary(items: &mut Vec<String>) -> usize {
+    if let Some(first) = items.first() {
+        // ❌ first 正在不可变借用 items，同时 items.push(...) 试图可变借用 items
+        items.push(format!("count={},first={first}", items.len()));
+        println!("首项: {first}");
+    } else {
+        items.push(String::from("count=0,first=none"));
+    }
+    items.len()
 }
 
 fn swap_ends(nums: &mut [i32]) {
-    // TODO: 长度 >= 2 时交换首尾元素
+    // TODO: 长度 >= 2 时用 nums.swap(...) 安全交换首尾元素
     let _ = nums;
 }
 
@@ -1175,6 +1185,8 @@ fn main() {
       stage: 3,
       title: "枚举与穷尽 match 模式匹配",
       difficulty: "核心",
+      challengeType: "fix",
+      expectedStarterError: "E0004",
       estimatedMinutes: 14,
       verifyMode: "test",
       goals: [
@@ -1219,7 +1231,8 @@ let desc = match cmd {
   - \`Command::Scale(factor)\`：坐标变为 \`(x * factor, y * factor)\`
   - \`Command::Reset\`：坐标重置为 \`(0, 0)\`
 - 返回最终坐标。`,
-      starterCode: `#[derive(Debug, PartialEq)]
+      starterCode: `// 修错挑战 (E0004)：体验 Rust 编译期穷尽检查，补齐遗漏的枚举分支！
+#[derive(Debug, PartialEq)]
 enum Command {
     Move(i32, i32),
     Scale(i32),
@@ -1227,13 +1240,25 @@ enum Command {
 }
 
 fn run_commands(start: (i32, i32), cmds: &[Command]) -> (i32, i32) {
-    // TODO: 遍历 cmds，用 match 依次变换坐标 (x, y)
-    let _ = cmds;
-    start
+    let (mut x, mut y) = start;
+    for cmd in cmds {
+        match cmd {
+            Command::Move(dx, dy) => {
+                x += dx;
+                y += dy;
+            }
+            Command::Scale(factor) => {
+                x *= factor;
+                y *= factor;
+            }
+            // ❌ 漏掉了 Command::Reset 分支，运行看看 E0004！
+        }
+    }
+    (x, y)
 }
 
 fn main() {
-    let cmds = [Command::Move(3, -1), Command::Scale(2)];
+    let cmds = [Command::Move(3, -1), Command::Scale(2), Command::Reset, Command::Move(1, 1)];
     println!("{:?}", run_commands((1, 2), &cmds));
 }
 `,
@@ -1266,7 +1291,7 @@ fn run_commands(start: (i32, i32), cmds: &[Command]) -> (i32, i32) {
 }
 
 fn main() {
-    let cmds = [Command::Move(3, -1), Command::Scale(2)];
+    let cmds = [Command::Move(3, -1), Command::Scale(2), Command::Reset, Command::Move(1, 1)];
     println!("{:?}", run_commands((1, 2), &cmds));
 }
 `,
@@ -2176,6 +2201,8 @@ fn main() {
       stage: 4,
       title: "生命周期标注 'a 与结构体借用",
       difficulty: "进阶",
+      challengeType: "fix",
+      expectedStarterError: "E0106",
       estimatedMinutes: 16,
       verifyMode: "test",
       goals: [
@@ -2216,10 +2243,13 @@ struct Excerpt<'a> {
 实现以下两项零拷贝生命周期练习：
 1. \`longest<'a>(x: &'a str, y: &'a str) -> &'a str\`：按 Unicode **字符数**（\`chars().count()\`）返回更长的切片；长度相同时返回 \`x\`。
 2. \`Excerpt<'a>\` 的关联方法 \`from_first_sentence(text: &'a str) -> Self\`：提取 \`text\` 中第一个英文句号 \`'.'\` 之前的内容（并 \`trim()\` 去掉首尾空白）存入 \`part\`；若没有句号则取整个 \`text.trim()\`。再实现 \`as_str(&self) -> &'a str\` 返回内部切片。`,
-      starterCode: `fn longest<'a>(x: &'a str, y: &'a str) -> &'a str {
-    // TODO: 按字符数返回更长的切片（相等时返回 x）
-    let _ = y;
-    x
+      starterCode: `// 修错挑战 (E0106)：为 longest 与 Excerpt 补全正确的生命周期标注 'a，并实现首句摘录
+fn longest(x: &str, y: &str) -> &str { // ❌ E0106: 缺少生命周期参数 'a
+    if x.chars().count() >= y.chars().count() {
+        x
+    } else {
+        y
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -2229,7 +2259,7 @@ struct Excerpt<'a> {
 
 impl<'a> Excerpt<'a> {
     fn from_first_sentence(text: &'a str) -> Self {
-        // TODO: 提取首句（首个 '.' 之前并 trim）
+        // TODO: 提取首个 '.' 之前的内容并 trim()
         Self { part: text }
     }
 
@@ -2593,6 +2623,7 @@ fn main() {
 }
 `,
       answerCode: `use std::fmt;
+use std::str::FromStr;
 
 #[derive(Debug, PartialEq)]
 enum EmailError {
@@ -2610,10 +2641,10 @@ impl Email {
     }
 }
 
-impl TryFrom<&str> for Email {
-    type Error = EmailError;
+impl FromStr for Email {
+    type Err = EmailError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let trimmed = value.trim();
         if trimmed.chars().any(char::is_whitespace) {
             return Err(EmailError::HasWhitespace);
@@ -2626,6 +2657,14 @@ impl TryFrom<&str> for Email {
             return Err(EmailError::InvalidDomain);
         }
         Ok(Self(trimmed.to_lowercase()))
+    }
+}
+
+impl TryFrom<&str> for Email {
+    type Error = EmailError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
     }
 }
 
@@ -2840,6 +2879,8 @@ fn main() {
       stage: 5,
       title: "无畏并发：thread、mpsc 与 Arc<Mutex<T>>",
       difficulty: "进阶",
+      challengeType: "fix",
+      expectedStarterError: "E0373",
       estimatedMinutes: 16,
       verifyMode: "test",
       goals: [
@@ -2884,18 +2925,31 @@ let total: i32 = rx.into_iter().sum();
 实现以下两个多线程函数：
 1. \`parallel_sum(chunks: Vec<Vec<i32>>) -> i64\`：为每个非空分块启动工作线程并行求和，使用 \`mpsc::channel\`（或 \`thread::spawn\` + \`join\`）安全汇总所有元素的 \`i64\` 总和。
 2. \`shared_counter(threads: usize, increments_per_thread: usize) -> usize\`：使用 \`Arc<Mutex<usize>>\` 启动 \`threads\` 个线程，每个线程对共享计数器加 1 共 \`increments_per_thread\` 次，等待全部线程结束后返回最终计数。`,
-      starterCode: `use std::sync::{mpsc, Arc, Mutex};
+      starterCode: `// 修错挑战 (E0373)：线程闭包必须用 move 接管所有权，且别忘了 drop(tx) 与 Arc<Mutex>
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 
 fn parallel_sum(chunks: Vec<Vec<i32>>) -> i64 {
-    // TODO: 多线程并行计算各 chunk 的和并汇总为 i64
-    let _ = (chunks, mpsc::channel::<i64>);
-    0
+    let (tx, rx) = mpsc::channel();
+    let mut handles = Vec::new();
+    for chunk in chunks {
+        let sender = tx.clone();
+        handles.push(thread::spawn(|| { // ❌ E0373: 缺少 move，子线程不能借用局部变量
+            let subtotal: i64 = chunk.into_iter().map(i64::from).sum();
+            let _ = sender.send(subtotal);
+        }));
+    }
+    drop(tx);
+    let total: i64 = rx.into_iter().sum();
+    for h in handles {
+        h.join().unwrap();
+    }
+    total
 }
 
 fn shared_counter(threads: usize, increments_per_thread: usize) -> usize {
     // TODO: 用 Arc<Mutex<usize>> 启动 threads 个线程各递增 increments_per_thread 次
-    let _ = (threads, increments_per_thread, Arc::new(Mutex::new(0usize)), thread::current());
+    let _ = (threads, increments_per_thread, Arc::new(Mutex::new(0usize)));
     0
 }
 
@@ -2945,8 +2999,8 @@ fn shared_counter(threads: usize, increments_per_thread: usize) -> usize {
     for handle in handles {
         handle.join().unwrap();
     }
-    let final_value = *counter.lock().unwrap();
-    final_value
+    let guard = counter.lock().unwrap();
+    *guard
 }
 
 fn main() {
@@ -3380,7 +3434,9 @@ fn main() {
     match engine.create("设计 Rust 引擎", &["Rust", "Core"]) {
         Ok(id) => {
             let next_status = engine.advance(id);
-            println!("task #{id} => {next_status:?}, doing={}", engine.count_by_status(Status::Doing));
+            let title = engine.get(id).map(|t| t.title.as_str()).unwrap_or("");
+            let tagged = engine.by_tag("rust").len();
+            println!("task #{id} ({title}) => {next_status:?}, tagged={tagged}, doing={}", engine.count_by_status(Status::Doing));
         }
         Err(err) => println!("待实现: {err:?}"),
     }
@@ -3480,7 +3536,9 @@ fn main() {
     match engine.create("设计 Rust 引擎", &["Rust", "Core"]) {
         Ok(id) => {
             let next_status = engine.advance(id);
-            println!("task #{id} => {next_status:?}, doing={}", engine.count_by_status(Status::Doing));
+            let title = engine.get(id).map(|t| t.title.as_str()).unwrap_or("");
+            let tagged = engine.by_tag("rust").len();
+            println!("task #{id} ({title}) => {next_status:?}, tagged={tagged}, doing={}", engine.count_by_status(Status::Doing));
         }
         Err(err) => println!("待实现: {err:?}"),
     }
