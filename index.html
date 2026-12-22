@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>rust-forge</title>
+    <meta
+      name="description"
+      content="面向 Rust 从零到精通的交互式锻造工坊与代码实验室：28 章渐进课程，官方 Rust 编译器驱动，真实 #[test] 判题。"
+    />
+    <meta name="theme-color" id="themeColor" content="#fbf3f3" />
+    <link rel="icon" href="./favicon.svg?v=1" type="image/svg+xml" />
+    <script>
+      try {
+        const shared = localStorage.getItem("pursuing-coding.theme");
+        const theme = localStorage.getItem("rust-forge-theme");
+        if ((shared ?? theme) === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.getElementById("themeColor").content = "#0c0a12";
+        }
+        if (localStorage.getItem("rust-forge-rail") === "collapsed") {
+          document.documentElement.dataset.rail = "collapsed";
+        }
+      } catch {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <link rel="stylesheet" href="./styles.css?v=59145e3e845c" />
+    <script src="./course-data.js?v=59145e3e845c" defer></script>
+    <script src="./drafts.js?v=59145e3e845c" defer></script>
+    <script src="./editor-caret.js?v=59145e3e845c" defer></script>
+    <script src="./app.js?v=59145e3e845c" defer></script>
+  </head>
+  <body>
+    <div class="training-app">
+      <header class="app-header">
+        <div class="header-left">
+          <button class="square-button rail-toggle" id="railToggle" type="button" aria-label="收起课程目录" aria-expanded="true" title="收起课程目录">
+            <svg class="rail-icon rail-icon-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 5v14"/>
+              <path d="M19 12H10"/>
+              <path d="M13.5 8.5 10 12l3.5 3.5"/>
+            </svg>
+            <svg class="rail-icon rail-icon-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h7.5M4 12h9M4 17h6.5"/>
+              <path d="M16 8.5 19.5 12 16 15.5"/>
+            </svg>
+          </button>
+          <div class="brand">
+            <span class="brand-badge" aria-hidden="true">
+              <svg class="brand-glyph" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="rustLogoInk" x1="10" y1="12" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="var(--logo-ink-1)" />
+                    <stop offset="58%" stop-color="var(--logo-ink-2)" />
+                    <stop offset="100%" stop-color="var(--logo-ink-3)" />
+                  </linearGradient>
+                </defs>
+                <path d="M14.5 45V19H25.2C30.8 19 34.4 22.1 34.4 27.1C34.4 30.8 32.3 33.4 28.8 34.5L35.3 45H28.9L23.2 35.4H20.1V45H14.5ZM20.1 30.8H24.6C27.3 30.8 28.8 29.5 28.8 27.2C28.8 24.9 27.3 23.6 24.6 23.6H20.1V30.8Z" fill="url(#rustLogoInk)" />
+                <path d="M44.3 45.4C39.6 45.4 36.4 43.3 35.9 39.7H40.9C41.3 41.2 42.6 41.9 44.5 41.9C46.3 41.9 47.5 41.1 47.5 39.9C47.5 38.9 46.7 38.3 44.7 37.9L42.2 37.4C38.4 36.7 36.5 34.9 36.5 31.9C36.5 28.1 39.7 25.6 44.2 25.6C48.7 25.6 51.7 27.9 52.1 31.2H47.3C46.9 29.8 45.8 29.1 44.1 29.1C42.5 29.1 41.4 29.9 41.4 31.1C41.4 32.1 42.2 32.7 44.1 33.1L46.7 33.6C50.7 34.4 52.5 36.1 52.5 39.2C52.5 43.1 49.2 45.4 44.3 45.4Z" fill="url(#rustLogoInk)" />
+              </svg>
+            </span>
+            <div>
+              <strong>rust-forge</strong>
+              <span>Rust 锻造工坊与代码实验室</span>
+            </div>
+          </div>
+          <span class="header-divider" aria-hidden="true"></span>
+          <a class="back-hall-link" id="backHall" href="../">返回大厅</a>
+        </div>
+
+        <div class="progress-hub" aria-label="学习进度">
+          <strong>学习进度: <span id="progressText">0/28 章</span></strong>
+          <div class="progress-track"><span id="progressBar"></span></div>
+          <b id="progressPercent">0%</b>
+        </div>
+
+        <div class="header-actions">
+          <button class="soft-button catalog-toggle" id="catalogToggle" type="button" aria-controls="courseNav" aria-expanded="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h12"/></svg>
+            <span>目录</span>
+          </button>
+          <button class="cheatsheet-trigger" id="btnCheatsheet" type="button" aria-label="打开 Rust 语法速查" title="Rust 语法速查">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span class="cheatsheet-label">速查</span>
+          </button>
+          <button class="square-button" id="themeToggle" type="button" aria-label="切换日夜模式" title="切换日夜模式">
+            <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+            <svg class="icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button class="square-button" id="resetProgress" type="button" aria-label="重置学习进度" title="重置学习进度">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="study-grid" id="studyGrid">
+        <aside class="level-sidebar" id="courseNav" aria-label="课程章节">
+          <div id="levelList" class="level-list"></div>
+        </aside>
+
+        <main class="lesson-column" aria-label="课程正文">
+          <article id="lessonArticle" class="lesson-article"></article>
+        </main>
+
+        <section class="practice-column" aria-label="Rust 编辑器与输出">
+          <div class="editor-panel">
+            <div>
+              <div class="panel-toolbar">
+                <span>
+                  <svg class="toolbar-code-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>
+                  Rust 编辑器 <em>main.rs</em>
+                </span>
+                <div>
+                  <button class="soft-button" id="formatCode" type="button" title="使用 rustfmt 格式化代码">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14"/><path d="m17 10 3 2-3 2"/></svg>
+                    <span data-format-label>格式化</span>
+                  </button>
+                  <button class="soft-button" id="focusCode" type="button" aria-controls="focusModal" aria-expanded="false">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                    <span>专注代码</span>
+                  </button>
+                  <button class="soft-button" id="showAnswer" type="button">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                    <span>查看答案</span>
+                  </button>
+                  <button class="soft-button" id="downloadCode" type="button" title="下载当前 .rs 源码" aria-label="下载当前源码">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg>
+                    <span>下载</span>
+                  </button>
+                  <button class="run-button" id="runCode" type="button" data-running="false">
+                    <svg class="icon-play" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,3 20,12 6,21"/></svg>
+                    <svg class="icon-stop" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>
+                    <span data-run-label>运行代码</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <dialog class="focus-modal focus-dialog" id="focusModal" open role="region" aria-label="代码练习">
+              <header class="focus-header">
+                <div>
+                  <strong>专注代码</strong>
+                  <span id="focusLessonTitle"></span>
+                </div>
+                <div class="focus-actions">
+                  <button class="soft-button" id="focusFormat" type="button" title="使用 rustfmt 格式化代码">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14"/><path d="m17 10 3 2-3 2"/></svg>
+                    <span data-format-label>格式化</span>
+                  </button>
+                  <button class="soft-button" id="focusRun" type="button" data-running="false">
+                    <svg class="icon-play" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,3 20,12 6,21"/></svg>
+                    <svg class="icon-stop" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>
+                    <span data-run-label>运行</span>
+                  </button>
+                  <button class="submit-button focus-submit" id="focusSubmit" type="button">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span>提交</span>
+                  </button>
+                  <button class="close-circle-btn" id="closeFocus" type="button" aria-label="关闭专注模式" title="关闭">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                </div>
+              </header>
+              <div class="draft-feedback" id="draftFeedback" hidden>
+                <span id="draftStatus" role="status"></span>
+                <button class="link-button" id="downloadDrafts" type="button">下载草稿</button>
+              </div>
+              <div class="focus-body">
+                <div class="code-surface" id="codeSurface">
+                  <pre class="editor-lines" id="editorLines" aria-hidden="true">1</pre>
+                  <div class="editor-container">
+                    <div class="editor-active-line" id="editorActiveLine" aria-hidden="true" hidden></div>
+                    <pre class="editor-highlight" id="editorHighlight" aria-hidden="true"></pre>
+                    <textarea id="codeEditor" spellcheck="false" wrap="off" aria-label="Rust 代码编辑器" aria-description="Esc 后可用 Tab 移出编辑器。按 Command 或 Control 加 Enter 运行代码，加 Shift+Enter 提交验证。"></textarea>
+                  </div>
+                </div>
+                <div class="focus-io-column">
+                  <div class="focus-tests-panel">
+                    <div class="focus-console-title">
+                      <span>测试断言</span>
+                      <span id="focusTestSummary" class="run-meta">0/0 通过</span>
+                    </div>
+                    <div id="focusTestList" class="focus-test-list"></div>
+                  </div>
+                  <div class="focus-console">
+                    <div class="focus-console-title">
+                      <span>输出</span>
+                      <span id="focusRunMeta" class="run-meta" aria-live="polite">等待运行</span>
+                    </div>
+                    <pre id="focusOutput"></pre>
+                    <footer class="console-footer focus-console-actions" id="focusOutputActions" hidden>
+                      <button class="link-button" id="focusLocateError" type="button" hidden></button>
+                    </footer>
+                  </div>
+                </div>
+              </div>
+            </dialog>
+          </div>
+
+          <div class="io-grid">
+            <div class="tests-panel">
+              <div class="panel-toolbar">
+                <span>测试断言 <em id="testModeBadge">#[test]</em></span>
+                <span id="testSummary" class="test-summary-pill">0/0 通过</span>
+              </div>
+              <div class="case-dock" aria-label="测试用例">
+                <div id="testCaseList" class="test-case-list"></div>
+              </div>
+              <div class="test-preview-box">
+                <div class="test-preview-label" id="testPreviewTitle">用例断言</div>
+                <pre class="test-preview-code" id="testPreviewCode"></pre>
+              </div>
+            </div>
+
+            <div class="console-panel">
+              <div class="panel-toolbar">
+                <span>输出 <em>rustc</em></span>
+                <button class="link-button" id="clearConsole" type="button" aria-label="清空输出">清空</button>
+              </div>
+              <pre id="consoleOutput"></pre>
+              <footer class="console-footer">
+                <button class="link-button" id="locateError" type="button" hidden></button>
+                <button class="link-button" id="returnToCode" type="button" hidden>返回代码</button>
+                <span id="runMeta" class="run-meta" aria-live="polite">等待运行</span>
+              </footer>
+            </div>
+          </div>
+
+          <div class="practice-footer">
+            <span class="footer-shortcuts" id="footerShortcuts" aria-hidden="true">⌘+Enter 运行 · ⇧⌘+Enter 提交 · ⌘+/ 注释</span>
+            <button class="link-button reset-chapter" id="resetChapter" type="button" hidden>重置本章</button>
+            <div class="submit-row">
+              <button class="submit-button" id="submitTask" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>提交验证</span>
+              </button>
+              <button class="next-button" id="nextLesson" type="button" hidden disabled>
+                <span>下一章</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <aside class="answer-drawer" id="answerDrawer" aria-hidden="true" inert>
+      <div class="answer-drawer-header">
+        <div class="answer-title-group">
+          <strong>参考实现</strong>
+          <span id="answerLessonTitle">当前章节示例答案</span>
+        </div>
+        <div class="answer-header-actions">
+          <button class="answer-pill-btn" id="copyAnswerBtn" type="button">复制代码</button>
+          <button class="answer-pill-btn is-primary" id="applyAnswerBtn" type="button">填入编辑器</button>
+          <button class="close-circle-btn" id="closeAnswer" type="button" aria-label="隐藏答案" title="隐藏答案">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="answer-drawer-body">
+        <div id="answerContent"></div>
+      </div>
+    </aside>
+
+    <div class="sheet-backdrop" id="cheatsheetModal" hidden aria-hidden="true">
+      <div class="sheet-card sheet-cheatsheet" role="dialog" aria-modal="true" aria-labelledby="cheatsheetTitle">
+        <header class="sheet-header sheet-cheatsheet-header">
+          <div class="sheet-header-row">
+            <div class="sheet-title-wrap">
+              <span class="sheet-icon is-brand-glass" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/></svg>
+              </span>
+              <strong id="cheatsheetTitle">Rust 语法速查</strong>
+            </div>
+            <button class="close-circle-btn" id="btnCloseCheatsheet" type="button" aria-label="关闭速查表" title="关闭">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div class="cheatsheet-tabs" id="cheatsheetTabs" role="tablist" aria-label="语法分类">
+            <button class="cheat-tab is-active" type="button" role="tab" aria-selected="true" data-cat="all">全部 <span class="cheat-tab-count">12</span></button>
+            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="basics">基础与控制流</button>
+            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="ownership">所有权与借用</button>
+            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="types">类型与模式</button>
+            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="traits">Trait 与集合</button>
+            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="concurrency">迭代器与并发</button>
+          </div>
+        </header>
+        <div class="sheet-body sheet-cheatsheet-body" id="cheatsheetBody">
+          <div class="cheatsheet-grid" id="cheatsheetGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-backdrop" id="confirmModal" hidden aria-hidden="true">
+      <div class="sheet-card sheet-confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalDesc">
+        <header class="sheet-header">
+          <div class="sheet-title-wrap">
+            <span class="sheet-icon is-danger" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </span>
+            <strong id="confirmModalTitle">确认操作</strong>
+          </div>
+          <button class="close-circle-btn" id="btnCloseConfirm" type="button" aria-label="关闭" title="关闭">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </header>
+        <div class="confirm-body">
+          <p id="confirmModalDesc"></p>
+        </div>
+        <div class="confirm-actions">
+          <button class="sheet-btn sheet-btn-ghost" id="btnCancelConfirm" type="button">取消</button>
+          <button class="sheet-btn sheet-btn-danger" id="btnConfirmAction" type="button">确认</button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

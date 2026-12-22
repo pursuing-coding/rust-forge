@@ -1,0 +1,13 @@
+{
+  "name": "rust-forge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "28 章 Rust 锻造工坊与代码实验室：官方 Rust Playground 驱动，真实 rustc 与 #[test] 判题。",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "sync-version": "node scripts/sync-version.mjs",
+    "check": "node scripts/check-course.mjs",
+    "test:solutions": "node scripts/verify-solutions.mjs"
+  }
+}
