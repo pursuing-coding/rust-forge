@@ -136,7 +136,7 @@ fn print_all(items: &[&dyn Summarizable]) {
 
 fn main() {
     let a = Article { title: "Rust 所有权指南".into(), words: 3200 };
-    let r = Release { version: "rust-forge v2.0".into() };
+    let r = Release { version: "Rust Forge v2.0".into() };
     print_one(&a);
     print_all(&[&a, &r]);
 }

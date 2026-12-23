@@ -638,7 +638,7 @@ const RustVisualizer = (() => {
             { id: "s1", name: "text", type: "String", val: "ptr:0 | len:10", state: "active", tag: "所有者" }
           ],
           heap: [
-            { id: "h1", title: "UTF-8 Bytes [0..10]", cells: ["r u s t", " ", "f o r g e"], state: "owned" }
+            { id: "h1", title: "UTF-8 Bytes [0..10]", cells: ["r u s t", "␣", "f o r g e"], state: "owned" }
           ],
           arrows: [{ from: "s1", to: "h1", kind: "own", label: "0..10" }]
         },
@@ -650,7 +650,7 @@ const RustVisualizer = (() => {
             { id: "s2", name: "head", type: "&str", val: "ptr+0 | len:4", state: "borrow", tag: "\"rust\"" }
           ],
           heap: [
-            { id: "h1", title: "UTF-8 Bytes [0..10]", cells: ["[r u s t]", " ", "f o r g e"], state: "borrow" }
+            { id: "h1", title: "UTF-8 Bytes [0..10]", cells: ["[r u s t]", "␣", "f o r g e"], state: "borrow" }
           ],
           arrows: [{ from: "s2", to: "h1", kind: "borrow", label: "窗口 [0..4]" }]
         },
@@ -662,7 +662,7 @@ const RustVisualizer = (() => {
             { id: "s3", name: "tail", type: "&str", val: "ptr+5 | len:5", state: "borrow", tag: "\"forge\"" }
           ],
           heap: [
-            { id: "h1", title: "UTF-8 Bytes [0..10]", cells: ["[r u s t]", " ", "[f o r g e]"], state: "borrow" }
+            { id: "h1", title: "UTF-8 Bytes [0..10]", cells: ["[r u s t]", "␣", "[f o r g e]"], state: "borrow" }
           ],
           arrows: [
             { from: "s2", to: "h1", kind: "borrow", label: "[0..4]" },
@@ -673,7 +673,7 @@ const RustVisualizer = (() => {
           line: 4,
           note: "正因为 &String 可自动解引用成 &str，函数参数优先写 &str 能同时兼容 String、字面量与任意子切片。",
           stack: [
-            { id: "s1", name: "fn first_word(s: &str)", type: "通用切片入口", val: "零分配接收", state: "active", tag: "最佳实践" }
+            { id: "s1", name: "first_word(&str)", type: "通用切片入口", val: "零分配接收", state: "active", tag: "最佳实践" }
           ],
           heap: [
             { id: "h1", title: "任意来源 UTF-8", cells: ["String", "&str", "子切片"], state: "owned" }

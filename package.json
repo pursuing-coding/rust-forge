@@ -2,7 +2,7 @@
   "name": "rust-forge",
   "version": "1.0.0",
   "private": true,
-  "description": "28 章 Rust 锻造工坊与代码实验室：官方 Rust Playground 驱动，真实 rustc 与 #[test] 判题。",
+  "description": "Rust Forge — 28 章 Rust 交互式锻造工坊与代码实验室（官方 Rust Playground Edition 2024 驱动，真实 rustc、#[test] 与 Clippy 体检）。",
   "type": "module",
   "scripts": {
     "start": "node server.js",
