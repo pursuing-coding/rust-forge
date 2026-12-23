@@ -1,6 +1,217 @@
 // Interactive Rust Memory, Ownership, Borrowing & Concurrency Step-Through Visualizer
 const RustVisualizer = (() => {
   const SCENES = {
+    // Stage 1 (Ch 1): Compile-time macro & zero-cost binary pipeline
+    compile_pipeline: {
+      badge: "编译流水线",
+      title: "从 main.rs 源码到零开销原生程序",
+      code: [
+        "fn main() {",
+        '    let lang = "Rust";',
+        '    println!("你好，{}！", lang); // 编译期校验占位符与参数',
+        "}"
+      ],
+      steps: [
+        {
+          line: 1,
+          note: "可执行程序固定从 fn main() 入口启动，花括号 {} 界定主函数作用域。",
+          stack: [
+            { id: "s1", name: "fn main()", type: "程序入口", val: "进入主栈帧", state: "active", tag: "入口" }
+          ],
+          heap: [
+            { id: "h1", title: "rustc 编译器检查", cells: ["语法树", "类型推导", "借用检查"], state: "static" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "own", label: "编译期" }]
+        },
+        {
+          line: 2,
+          note: "字符串字面量 \"Rust\" 存放在只读静态区，lang 是指向它的不可变切片引用 &str。",
+          stack: [
+            { id: "s1", name: "lang", type: "&str", val: 'ptr -> "Rust" | len:4', state: "borrow", tag: "不可变" }
+          ],
+          heap: [
+            { id: "h1", title: "静态只读区 (.rodata)", cells: ["R", "u", "s", "t"], state: "borrow" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "borrow", label: "&str" }]
+        },
+        {
+          line: 3,
+          note: "println! 带感叹号表示宏：编译期就会检查 {} 个数与参数类型是否完全匹配，零运行期格式错误。",
+          stack: [
+            { id: "s1", name: "println! 宏", type: "编译期展开", val: '检查 1 个 {} == lang', state: "mut", tag: "零漏洞" }
+          ],
+          heap: [
+            { id: "h1", title: "标准输出 (stdout)", cells: ['"你好，Rust！\\n"'], state: "owned" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "mut", label: "安全输出" }]
+        },
+        {
+          line: 4,
+          note: "离开 main() 作用域，所有栈帧与资源自动清理，程序以状态码 0 干净退出。",
+          stack: [
+            { id: "s1", name: "进程退出", type: "exit code 0", val: "自动 Drop 清理完毕", state: "active", tag: "完成 ✓" }
+          ],
+          heap: [],
+          arrows: []
+        }
+      ]
+    },
+
+    // Stage 1 (Ch 4–5): Expressions vs Statements & Tail Return
+    expr_eval: {
+      badge: "表达式求值",
+      title: "if 表达式求值与函数尾返回（分号之差）",
+      code: [
+        'let tag = if score >= 60 { "pass" } else { "fail" };',
+        "fn double(n: i32) -> i32 {",
+        "    n * 2      // ✅ 无分号：作为表达式直接返回 i32",
+        "//  n * 2;     // ❌ 加分号：变成语句，块类型为 () -> E0308"
+      ],
+      steps: [
+        {
+          line: 1,
+          note: "在 Rust 中 if 是表达式而非纯语句：两个分支都产出 &str，求值后直接绑定给 tag。",
+          stack: [
+            { id: "s1", name: "if score >= 60", type: "条件分支", val: '分支产出 "pass"', state: "active", tag: "表达式" },
+            { id: "s2", name: "tag", type: "&str", val: '"pass"', state: "borrow", tag: "已绑定" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 2,
+          note: "函数签名明确契约：接收 i32 参数，承诺最终产出 i32 返回值。",
+          stack: [
+            { id: "s1", name: "参数 n", type: "i32", val: "21", state: "normal", tag: "输入" },
+            { id: "s2", name: "返回契约", type: "-> i32", val: "等待尾表达式求值", state: "active", tag: "强类型" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 3,
+          note: "函数体最后一行不写分号，n * 2 直接作为整个代码块的求值结果 42 返回，简洁地道。",
+          stack: [
+            { id: "s1", name: "尾表达式 n * 2", type: "i32", val: "42 (无分号)", state: "borrow", tag: "匹配 -> i32" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 4,
+          note: "一旦在末行多写分号 ;，求值结果被丢弃、函数块类型退化为单元类型 ()，rustc 立即报 E0308 提醒。",
+          stack: [
+            { id: "s1", name: "语句 n * 2;", type: "()", val: "期望 i32，实际 ()", state: "error", tag: "E0308" }
+          ],
+          heap: [],
+          arrows: []
+        }
+      ]
+    },
+
+    // Stage 3 (Ch 11): Struct & Method Receivers (&self / &mut self / self)
+    struct_methods: {
+      badge: "方法接收者",
+      title: "struct + impl：&self、&mut self 与 self 权限对比",
+      code: [
+        "let mut acc = BankAccount::new(\"Ada\", 100);",
+        "let bal = acc.balance();   // &self 只读借用，不改变账户",
+        "acc.deposit(50);           // &mut self 可变借用，原地入账",
+        "// fn close(self) 会消费 acc 所有权，调用后原变量失效"
+      ],
+      steps: [
+        {
+          line: 1,
+          note: "BankAccount::new 关联函数在栈上构造结构体，owner 指向堆文本，balance 内联在栈上。",
+          stack: [
+            { id: "s1", name: "mut acc", type: "BankAccount", val: "owner | balance: 100", state: "mut", tag: "完整所有权" }
+          ],
+          heap: [
+            { id: "h1", title: "owner String", cells: ["A", "d", "a"], state: "owned" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "own", label: "拥有" }]
+        },
+        {
+          line: 2,
+          note: "balance(&self) 借入不可变引用：只读取 self.balance 返回 100，调用后 acc 原封不动。",
+          stack: [
+            { id: "s1", name: "acc", type: "BankAccount", val: "balance: 100", state: "normal", tag: "只读借出" },
+            { id: "s2", name: "balance(&self)", type: "-> i64", val: "返回 100", state: "borrow", tag: "&self" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 3,
+          note: "deposit(&mut self, 50) 独占借出可变引用，安全校验 amount > 0 后原地将余额更新为 150。",
+          stack: [
+            { id: "s1", name: "acc", type: "BankAccount", val: "balance: 100 -> 150", state: "mut", tag: "&mut self" }
+          ],
+          heap: [
+            { id: "h1", title: "owner String", cells: ["A", "d", "a"], state: "mut" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "mut", label: "原地更新" }]
+        },
+        {
+          line: 4,
+          note: "若方法签名写作 self（无 &），则会接管并消费原结构体，适合「关闭账户」「状态机流转」等单向转换。",
+          stack: [
+            { id: "s1", name: "原 acc", type: "已消费", val: "所有权移入 close(self)", state: "moved", tag: "Moved" },
+            { id: "s2", name: "新状态 / 结清凭证", type: "返回值", val: "不可再重复操作旧账户", state: "active", tag: "类型防重" }
+          ],
+          heap: [],
+          arrows: []
+        }
+      ]
+    },
+
+    // Stage 4 (Ch 16–17): Vec & HashMap Entry API
+    vec_hashmap: {
+      badge: "高频集合",
+      title: "HashMap::entry() 单次探针与 Vec 容量模型",
+      code: [
+        "let mut freq: HashMap<String, usize> = HashMap::new();",
+        "for word in text.split_whitespace() {",
+        "    *freq.entry(word.to_lowercase()).or_insert(0) += 1;",
+        "}"
+      ],
+      steps: [
+        {
+          line: 1,
+          note: "HashMap 在堆上维护哈希桶表（默认 SipHash 防碰撞攻击），栈上仅存轻量表头指针。",
+          stack: [
+            { id: "s1", name: "mut freq", type: "HashMap", val: "len: 0", state: "mut", tag: "哈希表" }
+          ],
+          heap: [
+            { id: "h1", title: "Hash Buckets", cells: ["空槽", "空槽", "空槽"], state: "static" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "own", label: "拥有" }]
+        },
+        {
+          line: 2,
+          note: "首次遇到 \"rust\"：entry() 只做一次哈希定位，发现空槽后由 or_insert(0) 写入初始值 0，再返回 &mut usize。",
+          stack: [
+            { id: "s1", name: "entry(\"rust\")", type: "Vacant -> &mut 0", val: "单次哈希 +1 => 1", state: "mut", tag: "首次插入" }
+          ],
+          heap: [
+            { id: "h1", title: "Hash Buckets", cells: ["rust: 1", "空槽", "空槽"], state: "mut" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "mut", label: "&mut 槽位" }]
+        },
+        {
+          line: 3,
+          note: "再次遇到 \"Rust\"（转小写 \"rust\"）：entry() 直接命中 Occupied 槽位并原地递增，比 contains_key + insert 少一半查找。",
+          stack: [
+            { id: "s1", name: "entry(\"rust\")", type: "Occupied -> &mut", val: "原地累加 => 2", state: "active", tag: "零二次查找" }
+          ],
+          heap: [
+            { id: "h1", title: "Hash Buckets", cells: ["rust: 2", "go: 1", "空槽"], state: "owned" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "own", label: "O(1) 更新" }]
+        }
+      ]
+    },
+
     // Stage 1: Immutability, Shadowing & Expressions
     immutability: {
       badge: "绑定模型",
@@ -817,9 +1028,14 @@ const RustVisualizer = (() => {
     };
 
     const parts = [];
-    parts.push(`<text x="${stackX + 2}" y="16" class="viz-zone-label">STACK · 栈帧</text>`);
+    // Soft translucent zone backdrops so Stack vs Heap separation reads instantly
+    const zoneTop = 6;
+    const zoneH = bodyH - 10;
+    parts.push(`<rect x="${stackX - 6}" y="${zoneTop}" width="${stackW + 12}" height="${zoneH}" rx="12" fill="var(--viz-zone-bg)" stroke="var(--viz-zone-border)" stroke-width="1" stroke-dasharray="3 3"/>`);
+    parts.push(`<text x="${stackX + 4}" y="19" class="viz-zone-label">STACK · 栈帧</text>`);
     if (hasHeap) {
-      parts.push(`<text x="${heapX + 2}" y="16" class="viz-zone-label">HEAP · 堆 / 共享区</text>`);
+      parts.push(`<rect x="${heapX - 6}" y="${zoneTop}" width="${heapW + 12}" height="${zoneH}" rx="12" fill="var(--viz-zone-bg)" stroke="var(--viz-zone-border)" stroke-width="1" stroke-dasharray="3 3"/>`);
+      parts.push(`<text x="${heapX + 4}" y="19" class="viz-zone-label">HEAP · 堆 / 共享区</text>`);
     }
 
     stack.forEach((item, i) => {
@@ -828,12 +1044,12 @@ const RustVisualizer = (() => {
       const dash = item.state === "moved" ? ' stroke-dasharray="4 3"' : "";
       const opacity = item.state === "moved" ? ' opacity="0.62"' : "";
       posMap.set(item.id, { rx: stackX + stackW, cy: y + cardH / 2 });
-      parts.push(`<g${opacity}>`);
+      parts.push(`<g class="viz-node"${opacity}>`);
       parts.push(`<rect x="${stackX}" y="${y}" width="${stackW}" height="${cardH}" rx="10" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.2"${dash}/>`);
       parts.push(`<text x="${stackX + 10}" y="${y + 17}" class="viz-var-name">${escapeHtml(item.name)}</text>`);
       parts.push(`<text x="${stackX + 10}" y="${y + 33}" class="viz-var-val">${escapeHtml(item.val)}</text>`);
       if (item.tag) {
-        const tagW = Math.min(72, Math.max(40, item.tag.length * 9 + 14));
+        const tagW = Math.min(76, Math.max(40, item.tag.length * 9 + 14));
         const tx = stackX + stackW - tagW - 8;
         parts.push(`<rect x="${tx}" y="${y + 8}" width="${tagW}" height="17" rx="5" fill="${st.tagBg}"/>`);
         parts.push(`<text x="${tx + tagW / 2}" y="${y + 19.5}" text-anchor="middle" class="viz-tag" fill="${st.tagInk}">${escapeHtml(item.tag)}</text>`);
@@ -845,7 +1061,7 @@ const RustVisualizer = (() => {
       const y = topY + i * (cardH + gapY);
       const st = stateColors[blk.state] || stateColors.owned;
       posMap.set(blk.id, { lx: heapX, cy: y + cardH / 2 });
-      parts.push(`<g>`);
+      parts.push(`<g class="viz-node">`);
       parts.push(`<rect x="${heapX}" y="${y}" width="${heapW}" height="${cardH}" rx="10" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.2"/>`);
       parts.push(`<text x="${heapX + 10}" y="${y + 15.5}" class="viz-heap-title">${escapeHtml(blk.title)}</text>`);
       const cellCount = Math.max(1, blk.cells.length);
@@ -936,9 +1152,13 @@ const RustVisualizer = (() => {
     function render() {
       const step = scene.steps[stepIndex];
       const total = scene.steps.length;
+      const pct = Math.round(((stepIndex + 1) / total) * 100);
       const codeHtml = scene.code.map((line, i) => {
-        const active = i + 1 === step.line;
-        return `<div class="viz-code-line ${active ? "is-active" : ""}"><span class="viz-ln">${i + 1}</span><code>${highlightFn ? highlightFn(line) : escapeHtml(line)}</code></div>`;
+        const lineNo = i + 1;
+        const active = lineNo === step.line;
+        const matchedStep = scene.steps.findIndex((s) => s.line === lineNo);
+        const clickable = matchedStep >= 0;
+        return `<div class="viz-code-line ${active ? "is-active" : ""} ${clickable ? "is-clickable" : ""}" ${clickable ? `data-viz-step="${matchedStep}" role="button" tabindex="0"` : ""}><span class="viz-ln">${lineNo}</span><code>${highlightFn ? highlightFn(line) : escapeHtml(line)}</code></div>`;
       }).join("");
 
       container.innerHTML = `
@@ -954,10 +1174,21 @@ const RustVisualizer = (() => {
             <button class="viz-btn viz-play-btn" type="button" data-viz-play>${playTimer ? "暂停" : "演示"}</button>
           </div>
         </div>
+        <div class="viz-progress-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
         <div class="viz-code-strip">${codeHtml}</div>
         <div class="viz-canvas">${renderDiagramSvg(step)}</div>
         <div class="viz-note">${escapeHtml(step.note)}</div>
       `;
+
+      container.querySelectorAll("[data-viz-step]").forEach((row) => {
+        const jump = () => {
+          stopPlay();
+          const idx = Number(row.dataset.vizStep);
+          if (Number.isInteger(idx) && idx !== stepIndex) { stepIndex = idx; render(); }
+        };
+        row.addEventListener("click", jump);
+        row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); } });
+      });
 
       container.querySelector("[data-viz-prev]")?.addEventListener("click", () => {
         stopPlay();
@@ -992,12 +1223,12 @@ const RustVisualizer = (() => {
   }
 
   const SCENE_BY_LESSON = {
-    1: "immutability", 2: "immutability",
-    3: "stack_layout", 4: "stack_layout", 5: "stack_layout",
+    1: "compile_pipeline", 2: "immutability",
+    3: "stack_layout", 4: "expr_eval", 5: "expr_eval",
     6: "move_copy", 7: "borrow_locks", 8: "slices", 9: "nll_conflict", 10: "slices",
-    11: "enum_adt", 12: "enum_adt", 13: "result_railway", 14: "result_railway", 15: "result_railway",
-    16: "trait_dispatch", 17: "trait_dispatch", 18: "trait_dispatch", 19: "trait_dispatch", 20: "lifetimes",
-    21: "iterators", 22: "iterators", 23: "iterators", 24: "smart_pointers", 25: "concurrency",
+    11: "struct_methods", 12: "enum_adt", 13: "result_railway", 14: "result_railway", 15: "result_railway",
+    16: "vec_hashmap", 17: "vec_hashmap", 18: "trait_dispatch", 19: "trait_dispatch", 20: "lifetimes",
+    21: "iterators", 22: "iterators", 23: "struct_methods", 24: "smart_pointers", 25: "concurrency",
     26: "iterators", 27: "task_engine", 28: "task_engine"
   };
 

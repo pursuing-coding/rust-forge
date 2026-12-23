@@ -374,7 +374,9 @@ fn main() {
   const themeToggle = document.querySelector("#themeToggle");
   const progressBar = document.querySelector("#progressBar");
   const progressText = document.querySelector("#progressText");
+  const forgedCountPill = document.querySelector("#forgedCountPill");
   const forgedText = document.querySelector("#forgedText");
+  const popoverProgressLegend = document.querySelector("#popoverProgressLegend");
   const resetProgress = document.querySelector("#resetProgress");
 
   const answerDrawer = document.querySelector("#answerDrawer");
@@ -745,7 +747,7 @@ fn main() {
   // Portaled Liquid Glass Chapter Popover (measures offsetWidth/offsetHeight to avoid scale drift!)
   function positionChapterPopover() {
     if (chapterPopover.hidden) return;
-    const rect = chapterTrigger.getBoundingClientRect();
+    const rect = chapterNavGroup.getBoundingClientRect();
     const menuW = chapterPopover.offsetWidth;
     const menuH = chapterPopover.offsetHeight;
     const margin = 10;
@@ -1007,7 +1009,8 @@ fn main() {
 
   function resetClippyPanel(lesson) {
     const isClean = lesson && clippyCleanLessonIds.has(lesson.id);
-    clippySummary.textContent = isClean ? "0 警告" : "未检";
+    clippySummary.hidden = !isClean;
+    clippySummary.textContent = isClean ? "0 警告" : "";
     clippySummary.className = `dock-tab-pill${isClean ? " is-ok" : ""}`;
     if (isClean) {
       clippyResults.innerHTML = `
@@ -1022,7 +1025,7 @@ fn main() {
     } else {
       clippyResults.innerHTML = `
         <div class="clippy-empty">
-          <p>运行官方 <strong>Clippy</strong> 静态检查器，发现非地道写法与多余拷贝。通过测试且零警告即可点亮本章「精锻」徽章。</p>
+          <p>运行官方 <strong>Clippy</strong> 静态检查，通过测试且零警告后点亮本章「精锻」徽章。</p>
           <button class="soft-button" id="runClippyInline" type="button">立即体检</button>
         </div>
       `;
@@ -1066,6 +1069,10 @@ fn main() {
     const percent = totalLessons === 0 ? 0 : Math.round((completedLessons / totalLessons) * 100);
     progressText.textContent = `${completedLessons}/${totalLessons} 通关`;
     forgedText.textContent = `${forgedLessonIds.size} 精锻`;
+    forgedCountPill?.classList.toggle("has-forged", forgedLessonIds.size > 0);
+    if (popoverProgressLegend) {
+      popoverProgressLegend.textContent = `${completedLessons}/${totalLessons} 通关 · ${forgedLessonIds.size} 精锻`;
+    }
     progressBar.style.width = `${percent}%`;
     updateResetButtonState();
   }
@@ -1447,6 +1454,7 @@ fn main() {
     setRunFeedback();
     setActiveRun(run);
     setConsoleStatus("Clippy 体检中...");
+    clippySummary.hidden = false;
     clippySummary.textContent = "检查中";
     clippySummary.className = "dock-tab-pill";
 

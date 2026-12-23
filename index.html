@@ -28,12 +28,12 @@
       media="print"
       onload="this.media='all'"
     />
-    <link rel="stylesheet" href="./styles.css?v=6a5f8f3438a2" />
-    <script src="./course-data.js?v=6a5f8f3438a2" defer></script>
-    <script src="./visualizer.js?v=6a5f8f3438a2" defer></script>
-    <script src="./drafts.js?v=6a5f8f3438a2" defer></script>
-    <script src="./editor-caret.js?v=6a5f8f3438a2" defer></script>
-    <script src="./app.js?v=6a5f8f3438a2" defer></script>
+    <link rel="stylesheet" href="./styles.css?v=136873fbb55e" />
+    <script src="./course-data.js?v=136873fbb55e" defer></script>
+    <script src="./visualizer.js?v=136873fbb55e" defer></script>
+    <script src="./drafts.js?v=136873fbb55e" defer></script>
+    <script src="./editor-caret.js?v=136873fbb55e" defer></script>
+    <script src="./app.js?v=136873fbb55e" defer></script>
   </head>
   <body>
     <div class="training-app">
@@ -219,16 +219,15 @@
             <div class="dock-header">
               <div class="dock-tabs" id="dockTabs" role="tablist" aria-label="控制台视图">
                 <button class="dock-tab is-active" type="button" role="tab" aria-selected="true" data-dock-tab="output">
-                  <span>运行输出</span>
-                  <em class="dock-tab-tag">rustc</em>
+                  <span>输出</span>
                 </button>
                 <button class="dock-tab" type="button" role="tab" aria-selected="false" data-dock-tab="tests">
-                  <span>测试断言</span>
+                  <span>测试</span>
                   <span class="dock-tab-pill" id="testSummary">0/0</span>
                 </button>
                 <button class="dock-tab" type="button" role="tab" aria-selected="false" data-dock-tab="clippy">
-                  <span>Clippy 体检</span>
-                  <span class="dock-tab-pill" id="clippySummary">未检</span>
+                  <span>Clippy</span>
+                  <span class="dock-tab-pill" id="clippySummary" hidden></span>
                 </button>
               </div>
               <div class="dock-actions">
@@ -340,7 +339,7 @@
     <div class="chapter-popover" id="chapterPopover" role="dialog" aria-label="选择 Rust 课程章节" hidden>
       <div class="chapter-popover-head">
         <strong>课程路线图 · 28 章</strong>
-        <span class="chapter-popover-legend">支持 Clippy 零警告精锻</span>
+        <span class="chapter-popover-legend" id="popoverProgressLegend">0/28 通关 · 0 精锻</span>
       </div>
       <div class="chapter-popover-body" id="levelList"></div>
     </div>
