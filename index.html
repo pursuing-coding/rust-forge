@@ -28,12 +28,12 @@
       media="print"
       onload="this.media='all'"
     />
-    <link rel="stylesheet" href="./styles.css?v=1df09269ecd5" />
-    <script src="./course-data.js?v=1df09269ecd5" defer></script>
-    <script src="./visualizer.js?v=1df09269ecd5" defer></script>
-    <script src="./drafts.js?v=1df09269ecd5" defer></script>
-    <script src="./editor-caret.js?v=1df09269ecd5" defer></script>
-    <script src="./app.js?v=1df09269ecd5" defer></script>
+    <link rel="stylesheet" href="./styles.css?v=903f2f300c69" />
+    <script src="./course-data.js?v=903f2f300c69" defer></script>
+    <script src="./visualizer.js?v=903f2f300c69" defer></script>
+    <script src="./drafts.js?v=903f2f300c69" defer></script>
+    <script src="./editor-caret.js?v=903f2f300c69" defer></script>
+    <script src="./app.js?v=903f2f300c69" defer></script>
   </head>
   <body>
     <div class="training-app">
@@ -373,17 +373,28 @@
               </span>
               <strong id="cheatsheetTitle">Rust 语法速查</strong>
             </div>
+            <label class="cheatsheet-search" aria-label="搜索速查内容">
+              <svg class="cheatsheet-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="cheatsheetSearch" type="search" placeholder="搜索语法、Trait 或 E0502..." autocomplete="off" spellcheck="false">
+              <button class="cheatsheet-search-clear" id="cheatsheetSearchClear" type="button" aria-label="清空搜索" hidden>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </label>
             <button class="close-circle-btn" id="btnCloseCheatsheet" type="button" aria-label="关闭速查表" title="关闭">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
           </div>
-          <div class="cheatsheet-tabs" id="cheatsheetTabs" role="tablist" aria-label="语法分类">
-            <button class="cheat-tab is-active" type="button" role="tab" aria-selected="true" data-cat="all">全部 <span class="cheat-tab-count">16</span></button>
-            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="basics">基础与控制流</button>
-            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="ownership">所有权与借用</button>
-            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="types">类型与模式</button>
-            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="traits">Trait 与集合</button>
-            <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="concurrency">迭代器与并发</button>
+          <div class="cheatsheet-toolbar">
+            <div class="cheatsheet-tabs" id="cheatsheetTabs" role="tablist" aria-label="语法分类">
+              <button class="cheat-tab is-active" type="button" role="tab" aria-selected="true" data-cat="all">全部 <span class="cheat-tab-count">20</span></button>
+              <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="basics">基础</button>
+              <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="ownership">所有权与切片</button>
+              <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="types">类型与错误</button>
+              <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="collections">集合与 Trait</button>
+              <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="functional">闭包与并发</button>
+              <button class="cheat-tab" type="button" role="tab" aria-selected="false" data-cat="errors">排错与测试</button>
+            </div>
+            <span class="cheatsheet-match-meta" id="cheatsheetMatchMeta" hidden></span>
           </div>
         </header>
         <div class="sheet-body sheet-cheatsheet-body" id="cheatsheetBody">

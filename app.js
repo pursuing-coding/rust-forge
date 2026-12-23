@@ -225,214 +225,336 @@ fn main() {
   ];
 
   const RUST_CHEATSHEET = [
+    // === 基础（3）===
     {
       cat: "basics",
       tag: "let / mut",
-      title: "变量绑定、可变性与遮蔽",
+      chapter: "Ch 02",
+      title: "变量绑定、可变性、遮蔽与常量",
       code: [
-        "let x = 42;            // 默认不可变 (i32)",
-        "let mut count = 0u32;  // 显式可变",
-        "count += 1;",
-        'let x = "shadowed";    // 遮蔽可改变类型',
-        "let total = (count as f64) * 2.5;"
+        "const TAX: f64 = 0.08;           // 编译期常量，必须标类型",
+        "let mut count: u32 = 1;          // 显式可变绑定",
+        "count += 2;",
+        'let raw = " 42 ".trim();         // 遮蔽可转换类型并恢复不可变',
+        "let raw: u32 = raw.parse().unwrap();",
+        "let total = (count as f64) * (1.0 + TAX);"
       ].join("\n"),
-      note: "Rust 不做隐式数值转换，混算请显式写 `as f64` 或 `i64::from(x)`。"
+      note: "Rust 拒绝隐式数值转换，混算请显式写 `as f64` 或无损 `f64::from(x)`。"
     },
     {
       cat: "basics",
-      tag: "控制流",
-      title: "表达式 if、区间 for 与函数尾返回",
+      tag: "if / for / fn",
+      chapter: "Ch 04–05",
+      title: "表达式控制流、区间循环与尾返回",
       code: [
         'let tag = if score >= 60 { "pass" } else { "fail" };',
-        "for i in 1..=5 { /* 闭区间包含 5 */ }",
+        "let ok = (0..=100).contains(&score); // 闭区间判断",
+        "for i in 1..=5 { total += i; }       // ..= 包含右端点",
         "fn double(n: i32) -> i32 {",
-        "    n * 2 // 末尾无分号即返回值",
+        "    if n <= 0 { return 0; }          // 守卫提前 return",
+        "    n * 2                            // 末行无分号即返回",
         "}"
       ].join("\n"),
-      note: "函数末行多加分号会让返回类型变成 `()`，触发 `E0308`。"
+      note: "函数末行多加分号会让块退化为单元类型 `()`，立即触发 `E0308`。"
     },
     {
       cat: "basics",
       tag: "derive / fmt",
-      title: "常用派生宏与格式占位符",
+      chapter: "Ch 01 / 11",
+      title: "常用派生宏与格式化占位符",
       code: [
         "#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]",
         "struct Point { x: i32, y: i32 }",
-        'println!("{p:?}");   // 单行 Debug 输出',
-        'println!("{p:#?}");  // 缩进美化 Debug 输出',
-        'println!("{val:.2}"); // 保留两位小数'
+        "let p = Point { x: 3, y: 4 };",
+        'println!("{p:?}");        // 单行 Debug: Point { x: 3, y: 4 }',
+        'println!("{p:#?}");       // 缩进美化 Debug',
+        'println!("{:.2}", 3.1415); // 保留两位小数: 3.14'
       ].join("\n"),
-      note: "只含栈标量的结构体可派生 `Copy`；含 `String`/`Vec` 时派生 `Clone` 即可。"
+      note: "仅含栈标量的结构体可派生 `Copy`；包含 `String` / `Vec` 时派生 `Clone`。"
     },
+
+    // === 所有权与切片（4）===
     {
       cat: "ownership",
       tag: "Move / Copy",
-      title: "所有权转移与显式克隆",
+      chapter: "Ch 06",
+      title: "所有权转移、Copy 标量与显式克隆",
       code: [
         'let s1 = String::from("rust");',
-        "let s2 = s1;          // Move：s1 失效",
-        "let s3 = s2.clone();  // 显式深拷贝堆数据",
-        "let a = 10; let b = a; // i32 实现 Copy，两者均有效"
+        "let s2 = s1;            // Move：堆头移交 s2，s1 失效 (E0382)",
+        "let s3 = s2.clone();    // 显式深拷贝独立堆缓冲区",
+        "let a = 10; let b = a;  // i32 实现 Copy，a 与 b 均有效"
       ].join("\n"),
-      note: "只读场景优先传借用 `&T`，避免为了绕过编译器随手 `.clone()`。"
+      note: "只读场景优先传借用 `&T`，避免为了绕过编译器到处 `.clone()`。"
     },
     {
       cat: "ownership",
       tag: "&T / &mut T",
-      title: "不可变借用与可变借用",
+      chapter: "Ch 07",
+      title: "不可变借用与独占可变借用",
       code: [
         "fn sum(nums: &[i32]) -> i32 { nums.iter().sum() }",
         "fn clamp_all(nums: &mut [i32]) {",
         "    for n in nums.iter_mut() {",
-        "        *n = (*n).clamp(0, 100);",
+        "        *n = (*n).clamp(0, 100); // *n 解引用写入原槽位",
         "    }",
         "}"
       ].join("\n"),
-      note: "同一时刻要么任意多个 `&T`，要么唯一一个 `&mut T`，二者互斥。"
+      note: "同一时刻「任意多个 `&T`」与「唯一一个 `&mut T`」互斥（共享不可变，可变不共享）。"
     },
     {
       cat: "ownership",
-      tag: "&str / &[T]",
-      title: "字符串切片与 UTF-8 安全操作",
+      tag: "NLL / swap",
+      chapter: "Ch 09",
+      title: "借用冲突化解（NLL 与切片交换）",
       code: [
-        'let s = "  hello rust  ";',
-        'let first = s.split_whitespace().next().unwrap_or("");',
-        "let len = s.chars().count(); // 按 Unicode 字符计数",
-        "let rev: String = s.chars().rev().collect();"
+        "// 先算出独立值结束读借用，再修改 Vec（化解 E0502）",
+        'let info = format!("n={}, first={}", v.len(), v[0]);',
+        "v.push(info);",
+        "// 切片内安全交换两处元素（避免同时借两个 &mut 报 E0499）",
+        "if a.len() >= 2 { let last = a.len() - 1; a.swap(0, last); }"
       ].join("\n"),
-      note: "函数只读参数优先写 `&str` / `&[T]`，自动兼容 `&String` 与 `&Vec<T>`。"
+      note: "现代 Rust 的 NLL 在引用「最后一次使用」处立即释放借用，不必等到 `}`。"
     },
     {
       cat: "ownership",
-      tag: "rustc 报错",
-      title: "高频编译器报错速译与修复招式",
+      tag: "&str / UTF-8",
+      chapter: "Ch 08 / 10",
+      title: "零拷贝切片与 UTF-8 安全文本操作",
       code: [
-        "// E0382 已 Move     -> 改传 &T 借用，或真正需副本时 .clone()",
-        "// E0596 缺 mut      -> 变量绑定 let mut 与签名 &mut 两处都要加",
-        "// E0502 读写冲突     -> 先算出独立值结束读锁，再 push/修改容器",
-        "// E0308 类型不匹配   -> 检查函数末行是否误加分号导致返回 ()",
-        "// E0106 缺生命周期   -> 双输入引用返引用时标注 <'a>",
-        "// E0373 线程借用风险 -> thread::spawn(move || { ... }) 移交所有权"
+        'let raw = "  (Rust-2024!)  ";',
+        "let clean = raw.trim().trim_matches(|c: char| !c.is_alphanumeric());",
+        'let (k, v) = "host=127.0.0.1".split_once(\'=\').unwrap();',
+        'let ms: u64 = "120ms".strip_suffix("ms").unwrap().parse().unwrap();',
+        "let char_count = clean.chars().count(); // 按 Unicode 字符计数"
       ].join("\n"),
-      note: "遇到一连串报错时永远先修第一条，并优先读 `rustc` 蓝色 `help:` 建议。"
+      note: "只读参数永远优先写 `&str` / `&[T]`；切勿对多字节中文按字节下标切片。"
     },
+
+    // === 类型与错误（4）===
     {
       cat: "types",
       tag: "struct / impl",
+      chapter: "Ch 11",
       title: "结构体封装与方法接收者",
       code: [
         "#[derive(Debug, PartialEq)]",
-        "struct Counter { value: i32 }",
-        "impl Counter {",
-        "    fn new(v: i32) -> Self { Self { value: v } }",
-        "    fn get(&self) -> i32 { self.value }",
-        "    fn inc(&mut self) { self.value += 1; }",
+        "struct Account { balance: i64 }",
+        "impl Account {",
+        "    fn new(init: i64) -> Self { Self { balance: init.max(0) } }",
+        "    fn balance(&self) -> i64 { self.balance }",
+        "    fn deposit(&mut self, amt: i64) { if amt > 0 { self.balance += amt; } }",
         "}"
       ].join("\n"),
-      note: "`&self` 只读，`&mut self` 修改状态，`self` 消费所有权。"
+      note: "`&self` 只读，`&mut self` 修改状态，`self` 消费所有权用于状态机流转。"
     },
     {
       cat: "types",
       tag: "enum / match",
-      title: "带载荷枚举与穷尽模式匹配",
+      chapter: "Ch 12",
+      title: "带载荷枚举、穷尽 match 与模式守卫",
       code: [
-        "enum Cmd { Move(i32, i32), Reset }",
+        "enum Cmd { Move(i32, i32), Scale(i32), Reset }",
         "match cmd {",
-        "    Cmd::Move(dx, dy) => { x += dx; y += dy; }",
+        "    Cmd::Move(dx, dy) if dx != 0 => { x += dx; y += dy; }",
+        "    Cmd::Move(_, dy) => y += dy,",
+        "    Cmd::Scale(k) => { x *= k; y *= k; }",
         "    Cmd::Reset => { x = 0; y = 0; }",
-        "}"
+        "}",
+        'let is_info = matches!(tag, "[INFO]" | "[WARN]");'
       ].join("\n"),
-      note: "尽量列出全部变体，利用编译器穷尽检查防止新增状态漏处理。"
+      note: "少用通配符 `_ => {}`，把新增枚举变体的遗漏检查交给编译器（`E0004`）。"
     },
     {
       cat: "types",
-      tag: "Option / Result",
-      title: "空值安全与 ? 错误传播",
+      tag: "Option<T>",
+      chapter: "Ch 13",
+      title: "Option 空值安全组合子与 ? 短路",
       code: [
-        "fn parse_port(s: &str) -> Result<u16, ParseError> {",
-        "    let p: u16 = s.trim().parse().map_err(|_| ParseError::BadInt)?;",
-        "    if p == 0 { return Err(ParseError::Zero); }",
-        "    Ok(p)",
-        "}"
+        "fn extract_domain(email: Option<&str>) -> Option<&str> {",
+        "    let (_, host) = email?.trim().split_once('@')?;",
+        "    (!host.is_empty()).then_some(host)",
+        "}",
+        'let port = raw.map(str::trim).and_then(|s| s.parse::<u16>().ok()).unwrap_or(80);'
       ].join("\n"),
-      note: "`opt.ok_or(err)?` 可将 `Option<T>` 优雅桥接为 `Result<T, E>`。"
+      note: "闭包返回普通值用 `.map()`；闭包本身返回 `Option` 时用 `.and_then()` 避免嵌套。"
     },
     {
       cat: "types",
-      tag: "类型转换",
-      title: "字符串、切片与数值转换速查",
+      tag: "Result / FromStr",
+      chapter: "Ch 14 / 23",
+      title: "Result 传播、Newtype 与 FromStr / Display",
       code: [
-        'let owned: String = "rust".to_string(); // &str -> String',
-        "let slice: &str = &owned;               // &String -> &str (Deref)",
-        'let num: i64 = " 42 ".trim().parse()?;  // &str -> 数值 (FromStr)',
-        "let back: String = num.to_string();     // 任意 Display -> String",
-        "let ratio = f64::from(3u32) / 2.0;      // 无损数值提升"
+        "struct Email(String);",
+        "impl std::str::FromStr for Email {",
+        "    type Err = EmailError;",
+        "    fn from_str(s: &str) -> Result<Self, Self::Err> {",
+        "        let (u, d) = s.trim().split_once('@').ok_or(EmailError::Bad)?;",
+        "        if u.is_empty() || !d.contains('.') { return Err(EmailError::Bad); }",
+        "        Ok(Self(s.trim().to_lowercase()))",
+        "    }",
+        "}"
       ].join("\n"),
-      note: "实现 `FromStr` 后在 `TryFrom<&str>` 中直接委托 `value.parse()` 最受 Clippy 青睐。"
+      note: "用 `opt.ok_or(err)?` 桥接 `Option`；`TryFrom<&str>` 委托 `value.parse()` 最受 Clippy 青睐。"
+    },
+
+    // === 集合与 Trait（4）===
+    {
+      cat: "collections",
+      tag: "Vec / HashSet",
+      chapter: "Ch 16",
+      title: "Vec 容量预分配与 HashSet O(n) 去重",
+      code: [
+        "use std::collections::HashSet;",
+        "let mut seen = HashSet::with_capacity(nums.len());",
+        "let mut out = Vec::with_capacity(nums.len());",
+        "for &n in nums {",
+        "    if seen.insert(n) { out.push(n); } // 首次插入返回 true",
+        "}",
+        "out.retain(|&x| x >= 0);               // 原地过滤不新分配"
+      ].join("\n"),
+      note: "已知结果规模上限时优先 `with_capacity`，把多次堆扩容压缩为一次。"
     },
     {
-      cat: "traits",
-      tag: "HashMap / Entry",
-      title: "高频集合与 Entry API",
+      cat: "collections",
+      tag: "HashMap / BTreeMap",
+      chapter: "Ch 17 / 28",
+      title: "HashMap Entry API 与 BTreeMap 有序映射",
       code: [
         "use std::collections::{HashMap, BTreeMap};",
         "let mut freq: HashMap<String, usize> = HashMap::new();",
         "for w in text.split_whitespace() {",
         "    *freq.entry(w.to_lowercase()).or_insert(0) += 1;",
-        "}"
+        "}",
+        "let top = freq.into_iter().max_by(|(w1, c1), (w2, c2)| {",
+        "    c1.cmp(c2).then_with(|| w2.cmp(w1)) // 并列按字典序最小胜出",
+        "});"
       ].join("\n"),
-      note: "需要按键有序遍历请选 `BTreeMap`，无序高频查找选 `HashMap`。"
+      note: "高频无序查找选 `HashMap`；需要按键天然升序导出（如任务 ID）请选 `BTreeMap`。"
     },
     {
-      cat: "traits",
-      tag: "Trait / dyn",
-      title: "泛型约束与 Trait 对象多态",
+      cat: "collections",
+      tag: "泛型 / where",
+      chapter: "Ch 18",
+      title: "零成本泛型函数、where 与条件 impl",
       code: [
-        "trait Priceable { fn price(&self) -> u32; }",
-        "fn total(items: &[&dyn Priceable]) -> u32 {",
-        "    items.iter().map(|i| i.price()).sum()",
-        "}"
+        "fn largest<T: PartialOrd>(list: &[T]) -> Option<&T> {",
+        "    let mut best = list.first()?;",
+        "    for x in &list[1..] { if x > best { best = x; } }",
+        "    Some(best)",
+        "}",
+        "let empty = largest::<i32>(&[]); // Turbofish 显式指定类型"
       ].join("\n"),
-      note: "同类型集合首选泛型静态分发；异构混合集合用 `&dyn Trait` / `Box<dyn Trait>`。"
+      note: "返回借用 `Option<&T>` 无需 `T: Copy`/`Clone`；编译期单态化带来零运行开销。"
     },
     {
-      cat: "traits",
-      tag: "'a / 智能指针",
-      title: "生命周期标注与 Box / Rc / RefCell",
+      cat: "collections",
+      tag: "trait / &dyn",
+      chapter: "Ch 19",
+      title: "自定义 Trait、默认方法与 dyn 动态分发",
+      code: [
+        "trait Priceable {",
+        "    fn base_price(&self) -> u32;",
+        "    fn final_price(&self) -> u32 { self.base_price() } // 默认实现",
+        "}",
+        "fn total(items: &[&dyn Priceable]) -> u32 {",
+        "    items.iter().map(|i| i.final_price()).sum()",
+        "}"
+      ].join("\n"),
+      note: "同类型集合用泛型静态分发；异构混合集合用 `&dyn Trait` / `Box<dyn Trait>`；扣减用 `saturating_sub`。"
+    },
+
+    // === 闭包与并发（3）===
+    {
+      cat: "functional",
+      tag: "'a / 省略规则",
+      chapter: "Ch 20",
+      title: "生命周期标注 'a 与持有引用的结构体",
       code: [
         "fn longest<'a>(x: &'a str, y: &'a str) -> &'a str {",
         "    if x.chars().count() >= y.chars().count() { x } else { y }",
         "}",
-        "let shared = Rc::new(RefCell::new(Vec::<String>::new()));",
-        'shared.borrow_mut().push("ok".into());'
+        "struct Excerpt<'a> { part: &'a str } // 实例不可活过所借文本",
+        "impl<'a> Excerpt<'a> {",
+        "    fn as_str(&self) -> &'a str { self.part }",
+        "}"
       ].join("\n"),
-      note: "单线程共享可变状态用 `Rc<RefCell<T>>`，多线程换 `Arc<Mutex<T>>`。"
+      note: "单输入引用或含 `&self` 时自动省略 `'a`；多输入引用返回引用时需显式标注交集约束。"
     },
     {
-      cat: "concurrency",
-      tag: "Iterator / mpsc",
-      title: "迭代器链与多线程通道汇总",
+      cat: "functional",
+      tag: "Fn / Iterator",
+      chapter: "Ch 21–22 / 26",
+      title: "闭包捕获与零成本迭代器管线",
       code: [
-        "let sum: i64 = items.iter()",
-        "    .filter_map(|s| s.parse::<i64>().ok())",
-        "    .filter(|&n| n > 0).map(|n| n * n).sum();",
+        "fn make_adder(d: i32) -> impl Fn(i32) -> i32 { move |n| n + d }",
+        "let sum: i64 = items.iter()                 // .iter() -> &T",
+        "    .filter_map(|s| s.trim().parse::<i64>().ok())",
+        "    .filter(|&n| n > 0)",
+        "    .map(|n| n * n)",
+        "    .sum();                                 // 消费者驱动零分配融合"
+      ].join("\n"),
+      note: "`move` 只决定所有权进闭包，只要不消费捕获值依然是 `Fn`；自定义 `Iterator` 只需写 `next()`。"
+    },
+    {
+      cat: "functional",
+      tag: "SmartPtr / Sync",
+      chapter: "Ch 24–25",
+      title: "智能指针与无畏并发（Box / Rc / Arc / mpsc）",
+      code: [
+        "let node = Box::new(IntList::Nil);                  // 堆分配 / 递归",
+        "let local = Rc::new(RefCell::new(Vec::<String>::new())); // 单线程共享可变",
+        "let shared = Arc::new(Mutex::new(0usize));          // 多线程共享可变",
         "let (tx, rx) = std::sync::mpsc::channel();",
-        "std::thread::spawn(move || { tx.send(sum).unwrap(); });"
+        "let s = tx.clone();",
+        "std::thread::spawn(move || { s.send(42).unwrap(); });",
+        "drop(tx); // 释放主线程发送端，防止 rx 永久阻塞"
       ].join("\n"),
-      note: "遍历 `rx` 前别忘了 `drop(tx)` 销毁主线程多余的发送端。"
+      note: "单线程用 `Rc<RefCell<T>>`，跨线程必换 `Arc<Mutex<T>>`（`Send + Sync` 编译期把关）。"
+    },
+
+    // === 排错与测试（2）===
+    {
+      cat: "errors",
+      tag: "E0004–E0596",
+      chapter: "全课程",
+      title: "高频 rustc 报错码速查与一招修复",
+      wide: true,
+      kind: "errors",
+      keywords: "error E0382 E0596 E0502 E0499 E0308 E0004 E0106 E0373 E0072 E0277 报错 排错 借用 移动 生命周期",
+      rows: [
+        { code: "E0382", cause: "值已 Move 失效", fix: "改传借用 `&T`；确需独立副本再 `.clone()`" },
+        { code: "E0596", cause: "缺少可变权限", fix: "绑定处 `let mut` 与引用签名 `&mut` 双向加齐" },
+        { code: "E0502", cause: "读写借用重叠", fix: "先算出独立值结束读借用（NLL），再 `push`/修改" },
+        { code: "E0499", cause: "重复可变借用", fix: "切片互换改用 `slice.swap(i, j)` 或 `split_at_mut`" },
+        { code: "E0308", cause: "返回类型不匹配", fix: "检查函数末行是否误加 `;` 导致块变成 `()`" },
+        { code: "E0004", cause: "match 未穷尽", fix: "补齐缺失枚举变体分支，勿滥用 `_ => {}`" },
+        { code: "E0106", cause: "缺生命周期标注", fix: "多输入引用返回引用时统一标 `fn f<'a>(...)`" },
+        { code: "E0373", cause: "线程闭包借用风险", fix: "给 `thread::spawn(move || ...)` 加 `move` 移交所有权" },
+        { code: "E0072", cause: "递归类型大小无限", fix: "自引用字段外包一层 `Box<Self>` 固定指针宽度" },
+        { code: "E0277", cause: "未满足 Trait 约束", fix: "数值混算显式 `as f64`，或补齐 `impl Trait`" }
+      ],
+      note: "遇到一连串报错时永远从第一条开始修，并优先阅读 `rustc` 蓝色 `help:` 修复建议。"
     },
     {
-      cat: "concurrency",
-      tag: "指针与并发",
-      title: "单线程 vs 多线程状态共享选型",
+      cat: "errors",
+      tag: "#[test] / Cargo",
+      chapter: "工程实战",
+      title: "单元测试断言与本机 Cargo 工具链",
+      wide: true,
       code: [
-        "// 唯一所有权堆分配:        Box<T>          (递归类型 / dyn Trait)",
-        "// 单线程多所有者只读:      Rc<T>           (非线程安全，无原子开销)",
-        "// 单线程多所有者可修改:    Rc<RefCell<T>>  (运行期借用检查)",
-        "// 多线程多所有者只读:      Arc<T>          (原子引用计数 Send+Sync)",
-        "// 多线程多所有者可修改:    Arc<Mutex<T>>   (RAII MutexGuard 自动解锁)"
+        "#[cfg(test)]",
+        "mod tests {",
+        "    use super::*;",
+        "    #[test]",
+        "    fn checks_behavior() {",
+        "        assert_eq!(add(2, 3), 5);",
+        "        assert!(is_prime(17));",
+        "    }",
+        "}",
+        "// 终端常用命令: cargo test | cargo clippy -- -D warnings | cargo fmt"
       ].join("\n"),
-      note: "多线程尽量缩小 `lock()` 守卫的作用域，用完即释放锁以提升吞吐。"
+      note: "通过全部 `#[test]` 且 `cargo clippy` 零警告，即可在本站获得每章「精锻」徽章。"
     }
   ];
 
@@ -518,6 +640,9 @@ fn main() {
   const cheatsheetTabs = document.querySelector("#cheatsheetTabs");
   const cheatsheetBody = document.querySelector("#cheatsheetBody");
   const cheatsheetGrid = document.querySelector("#cheatsheetGrid");
+  const cheatsheetSearch = document.querySelector("#cheatsheetSearch");
+  const cheatsheetSearchClear = document.querySelector("#cheatsheetSearchClear");
+  const cheatsheetMatchMeta = document.querySelector("#cheatsheetMatchMeta");
   const btnCloseCheatsheet = document.querySelector("#btnCloseCheatsheet");
   const confirmModal = document.querySelector("#confirmModal");
   const confirmModalTitle = document.querySelector("#confirmModalTitle");
@@ -556,6 +681,7 @@ fn main() {
   let focusCloseTimer = 0;
   let focusOpener = null;
   let activeCheatsheetCat = "all";
+  let cheatsheetQuery = "";
   let activeSandboxTemplateId = "ownership";
   let currentVisualizer = null;
   let popoverCloseTimer = 0;
@@ -594,7 +720,7 @@ fn main() {
     ["lifetime", /'(?:static|_|\b[a-zA-Z_][a-zA-Z0-9_]*\b)/],
     ["macro", /\b[a-z_][a-z0-9_]*!/],
     ["keyword", /\b(?:as|async|await|break|const|continue|crate|dyn|else|enum|extern|false|fn|for|if|impl|in|let|loop|match|mod|move|mut|pub|ref|return|self|Self|static|struct|super|trait|true|type|unsafe|use|where|while)\b/],
-    ["type", /\b(?:bool|char|str|f32|f64|i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|String|Vec|Option|Some|None|Result|Ok|Err|HashMap|HashSet|BTreeMap|BTreeSet|Box|Rc|Arc|RefCell|Cell|Mutex|Iterator|IntoIterator|From|Into|TryFrom|TryInto|Display|Debug|Clone|Copy|PartialEq|Eq|PartialOrd|Ord|Default|Send|Sync|Drop|Fn|FnMut|FnOnce|Ordering)\b/],
+    ["type", /\b(?:bool|char|str|f32|f64|i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|String|Vec|Option|Some|None|Result|Ok|Err|HashMap|HashSet|BTreeMap|BTreeSet|Box|Rc|Arc|Weak|RefCell|Cell|Mutex|RwLock|Iterator|IntoIterator|From|Into|TryFrom|TryInto|FromStr|Display|Debug|Clone|Copy|PartialEq|Eq|PartialOrd|Ord|Default|Send|Sync|Drop|Fn|FnMut|FnOnce|Ordering)\b/],
     ["number", /\b(?:0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?(?:_?(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|f32|f64))?)\b/]
   ];
   const rustTokenPattern = new RegExp(rustTokens.map(([, p]) => `(${p.source})`).join("|"), "gm");
@@ -1901,29 +2027,106 @@ fn main() {
   }
 
   // Sheets (Cheatsheet & Confirm)
-  function renderCheatsheet(category = activeCheatsheetCat) {
+  function matchesCheatsheetQuery(item, q) {
+    if (!q) return true;
+    const hay = [
+      item.title,
+      item.tag,
+      item.chapter || "",
+      item.code || "",
+      item.note || "",
+      item.keywords || "",
+      ...(item.rows ? item.rows.map((r) => `${r.code} ${r.cause} ${r.fix}`) : [])
+    ].join("\n").toLowerCase();
+    return q.split(/\s+/).every((part) => hay.includes(part));
+  }
+
+  function renderCheatsheet(category = activeCheatsheetCat, query = cheatsheetQuery) {
     activeCheatsheetCat = category;
+    cheatsheetQuery = String(query || "").trim();
     const allCountBadge = cheatsheetTabs?.querySelector(".cheat-tab-count");
     if (allCountBadge) allCountBadge.textContent = String(RUST_CHEATSHEET.length);
+    if (cheatsheetSearchClear) cheatsheetSearchClear.hidden = !cheatsheetQuery;
+
     cheatsheetTabs.querySelectorAll(".cheat-tab").forEach((tab) => {
       const sel = tab.dataset.cat === category;
       tab.classList.toggle("is-active", sel);
       tab.setAttribute("aria-selected", String(sel));
     });
-    const items = category === "all" ? RUST_CHEATSHEET : RUST_CHEATSHEET.filter((i) => i.cat === category);
-    cheatsheetGrid.innerHTML = items.map((item, idx) => `
-      <section class="cheat-card" data-cheat-index="${idx}">
-        <div class="cheat-card-top">
-          <div class="cheat-card-meta">
-            <strong class="cheat-card-title">${escapeHtml(item.title)}</strong>
-            <span class="cheat-card-tag">${escapeHtml(item.tag)}</span>
-          </div>
-          <button class="cheat-copy-btn" type="button" aria-label="复制 ${escapeHtml(item.title)} 代码">复制</button>
+
+    const qLower = cheatsheetQuery.toLowerCase();
+    const scoped = qLower
+      ? RUST_CHEATSHEET
+      : (category === "all" ? RUST_CHEATSHEET : RUST_CHEATSHEET.filter((i) => i.cat === category));
+    const items = qLower ? scoped.filter((i) => matchesCheatsheetQuery(i, qLower)) : scoped;
+
+    if (cheatsheetMatchMeta) {
+      if (qLower) {
+        cheatsheetMatchMeta.hidden = false;
+        cheatsheetMatchMeta.textContent = `全库匹配 ${items.length} 项`;
+      } else {
+        cheatsheetMatchMeta.hidden = true;
+      }
+    }
+
+    if (items.length === 0) {
+      cheatsheetGrid.innerHTML = `
+        <div class="cheat-empty">
+          <p>未找到与 <strong>“${escapeHtml(cheatsheetQuery)}”</strong> 相关的速查卡片</p>
+          <button class="soft-button" id="cheatResetSearch" type="button">清除搜索条件</button>
         </div>
-        <pre><code>${highlightRust(item.code)}</code></pre>
-        ${item.note ? `<p class="cheat-card-note">${inlineCode(item.note)}</p>` : ""}
-      </section>
-    `).join("");
+      `;
+      return;
+    }
+
+    cheatsheetGrid.innerHTML = items.map((item, idx) => {
+      const wideCls = item.wide ? " is-wide" : "";
+      const chapterPill = item.chapter ? `<span class="cheat-card-chapter">${escapeHtml(item.chapter)}</span>` : "";
+      if (item.kind === "errors" && Array.isArray(item.rows)) {
+        const filteredRows = qLower
+          ? item.rows.filter((r) => qLower.split(/\s+/).every((p) => `${r.code} ${r.cause} ${r.fix}`.toLowerCase().includes(p)))
+          : item.rows;
+        const displayRows = filteredRows.length > 0 ? filteredRows : item.rows;
+        const rowsHtml = displayRows.map((r) => `
+          <div class="cheat-err-row">
+            <span class="cheat-err-code">${escapeHtml(r.code)}</span>
+            <div class="cheat-err-body">
+              <strong>${escapeHtml(r.cause)}</strong>
+              <span>${inlineCode(r.fix)}</span>
+            </div>
+          </div>
+        `).join("");
+        return `
+          <section class="cheat-card is-errors${wideCls}" data-cheat-index="${idx}">
+            <div class="cheat-card-top">
+              <div class="cheat-card-meta">
+                <strong class="cheat-card-title">${escapeHtml(item.title)}</strong>
+                <span class="cheat-card-tag is-rose">${escapeHtml(item.tag)}</span>
+              </div>
+              ${chapterPill}
+            </div>
+            <div class="cheat-err-grid">${rowsHtml}</div>
+            ${item.note ? `<p class="cheat-card-note">${inlineCode(item.note)}</p>` : ""}
+          </section>
+        `;
+      }
+      return `
+        <section class="cheat-card${wideCls}" data-cheat-index="${idx}">
+          <div class="cheat-card-top">
+            <div class="cheat-card-meta">
+              <strong class="cheat-card-title">${escapeHtml(item.title)}</strong>
+              <span class="cheat-card-tag">${escapeHtml(item.tag)}</span>
+            </div>
+            <div class="cheat-card-actions">
+              ${chapterPill}
+              <button class="cheat-copy-btn" type="button" aria-label="复制 ${escapeHtml(item.title)} 代码">复制</button>
+            </div>
+          </div>
+          <pre><code>${highlightRust(item.code)}</code></pre>
+          ${item.note ? `<p class="cheat-card-note">${inlineCode(item.note)}</p>` : ""}
+        </section>
+      `;
+    }).join("");
     if (cheatsheetBody) cheatsheetBody.scrollTop = 0;
   }
 
@@ -2189,6 +2392,12 @@ fn main() {
     });
 
     cheatsheetGrid.addEventListener("click", async (e) => {
+      if (e.target.closest("#cheatResetSearch")) {
+        if (cheatsheetSearch) cheatsheetSearch.value = "";
+        renderCheatsheet(activeCheatsheetCat, "");
+        cheatsheetSearch?.focus();
+        return;
+      }
       const btn = e.target.closest(".cheat-copy-btn");
       if (!btn) return;
       const codeEl = btn.closest(".cheat-card")?.querySelector("pre code");
@@ -2197,7 +2406,22 @@ fn main() {
 
     cheatsheetTabs.addEventListener("click", (e) => {
       const tab = e.target.closest(".cheat-tab[data-cat]");
-      if (tab) renderCheatsheet(tab.dataset.cat);
+      if (!tab) return;
+      if (cheatsheetQuery) {
+        cheatsheetQuery = "";
+        if (cheatsheetSearch) cheatsheetSearch.value = "";
+      }
+      renderCheatsheet(tab.dataset.cat, "");
+    });
+
+    cheatsheetSearch?.addEventListener("input", () => {
+      renderCheatsheet(activeCheatsheetCat, cheatsheetSearch.value);
+    });
+
+    cheatsheetSearchClear?.addEventListener("click", () => {
+      if (cheatsheetSearch) cheatsheetSearch.value = "";
+      renderCheatsheet(activeCheatsheetCat, "");
+      cheatsheetSearch?.focus();
     });
 
     // Course editor events
@@ -2282,7 +2506,11 @@ fn main() {
     focusModal.addEventListener("cancel", (e) => { e.preventDefault(); setFocusMode(false); });
     focusModal.addEventListener("click", (e) => { if (e.target === focusModal) setFocusMode(false); });
 
-    btnCheatsheet.addEventListener("click", () => { renderCheatsheet(activeCheatsheetCat); openSheet(cheatsheetModal, btnCheatsheet); });
+    btnCheatsheet.addEventListener("click", () => {
+      if (cheatsheetSearch) cheatsheetSearch.value = cheatsheetQuery;
+      renderCheatsheet(activeCheatsheetCat, cheatsheetQuery);
+      openSheet(cheatsheetModal, btnCheatsheet);
+    });
     btnCloseCheatsheet.addEventListener("click", () => closeSheet(cheatsheetModal));
     cheatsheetModal.addEventListener("click", (e) => { if (e.target === cheatsheetModal) closeSheet(cheatsheetModal); });
 
@@ -2347,11 +2575,17 @@ fn main() {
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (!chapterPopover.hidden) { e.preventDefault(); closeChapterPopover(); return; }
+        if (activeSheet === cheatsheetModal && document.activeElement === cheatsheetSearch && cheatsheetSearch.value) {
+          e.preventDefault();
+          cheatsheetSearch.value = "";
+          renderCheatsheet(activeCheatsheetCat, "");
+          return;
+        }
         if (activeSheet) { e.preventDefault(); closeSheet(activeSheet); return; }
         if (answerDrawer.classList.contains("is-open")) { e.preventDefault(); setAnswerDrawer(false); return; }
       }
       if (e.key === "Tab" && activeSheet) {
-        const focusables = [...activeSheet.querySelectorAll("button:not([disabled]), [tabindex]:not([tabindex='-1'])")];
+        const focusables = [...activeSheet.querySelectorAll("button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex='-1'])")].filter((el) => !el.hidden);
         if (focusables.length) {
           const first = focusables[0], last = focusables[focusables.length - 1];
           if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
