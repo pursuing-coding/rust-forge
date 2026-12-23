@@ -1060,6 +1060,31 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   line-height: 1.65;
 }
 
+.hint-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 10px 13px 11px;
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--brand) 12%, var(--hairline));
+  background: color-mix(in srgb, var(--panel-soft) 55%, var(--panel));
+}
+
+.hint-step-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  font-size: 0.825rem;
+  line-height: 1.62;
+  color: var(--text);
+}
+
+.hint-step-num {
+  font: 650 0.7rem/1.4 "JetBrains Mono", Consolas, monospace;
+  color: var(--brand);
+}
+
 .think-card { margin: 16px 0 12px; border: 1px solid var(--indigo-line); border-radius: 12px; background: var(--indigo-soft); overflow: hidden; }
 .think-summary-left { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .think-badge { flex-shrink: 0; margin-top: 2px; padding: 1.5px 7px; border-radius: 6px; background: color-mix(in srgb, var(--indigo) 13%, transparent); color: var(--indigo); font-size: 0.7rem; font-weight: 650; }
@@ -1067,8 +1092,9 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .think-card .think-chevron { color: var(--indigo); opacity: 0.78; }
 .lesson-article p.think-answer { margin: 0; padding: 10px 13px 12px; border-top: 1px solid var(--indigo-line); background: var(--panel); color: var(--muted); font-size: 0.82rem; line-height: 1.66; }
 
-.lesson-table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 12px 0 14px; font-size: 0.79rem; line-height: 1.55; border: 1px solid var(--hairline); border-radius: 11px; background: var(--panel); overflow: hidden; }
-.lesson-table th { text-align: left; font-weight: 650; color: var(--muted); background: var(--panel-soft); padding: 8px 11px; border-bottom: 1px solid var(--hairline); }
+.table-wrap { width: 100%; overflow-x: auto; margin: 12px 0 14px; border: 1px solid var(--hairline); border-radius: 11px; background: var(--panel); }
+.lesson-table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 0; font-size: 0.79rem; line-height: 1.55; }
+.lesson-table th { text-align: left; font-weight: 650; color: var(--muted); background: var(--panel-soft); padding: 8px 11px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
 .lesson-table td { padding: 8px 11px; color: var(--text); border-bottom: 1px solid var(--hairline); vertical-align: top; }
 .lesson-table tr:last-child td { border-bottom: 0; }
 
@@ -1554,6 +1580,32 @@ body:not(.is-focus-open) .editor-panel:has(#codeEditor:focus),
 .answer-pill-btn.is-copied { color: var(--success); border-color: color-mix(in srgb, var(--success) 38%, transparent); }
 .answer-pill-btn.is-primary { border-color: transparent; background: var(--brand); color: #ffffff; }
 .answer-drawer-body { min-height: 0; overflow: auto; padding: 18px; }
+.answer-notes {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--brand) 16%, var(--hairline));
+  background: color-mix(in srgb, var(--brand) 4.5%, var(--panel-soft));
+}
+.answer-notes-title {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--brand);
+  letter-spacing: 0.02em;
+}
+.answer-note-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 5px;
+}
+.answer-note-list li {
+  font-size: 0.81rem;
+  line-height: 1.6;
+  color: var(--text);
+}
 .answer-drawer-body p { margin: 0 0 14px; color: var(--muted); font-size: 0.84rem; line-height: 1.6; }
 .answer-drawer-body pre { margin: 0; padding: 14px 16px; overflow-x: auto; font: 0.83rem/1.6 "JetBrains Mono", Consolas, monospace; color: var(--code-text); white-space: pre; }
 .toolbar-code-icon { color: var(--faint); flex-shrink: 0; }

@@ -101,6 +101,48 @@ fn main() -> Result<(), &'static str> {
 `
     },
     {
+      id: "trait_poly",
+      label: "Trait 与泛型",
+      code: `trait Summarizable {
+    fn title(&self) -> &str;
+    fn summary(&self) -> String {
+        format!("[摘要] {}", self.title())
+    }
+}
+
+struct Article { title: String, words: usize }
+struct Release { version: String }
+
+impl Summarizable for Article {
+    fn title(&self) -> &str { &self.title }
+    fn summary(&self) -> String { format!("{}（{} 字）", self.title, self.words) }
+}
+
+impl Summarizable for Release {
+    fn title(&self) -> &str { &self.version }
+}
+
+// 静态分发（编译期单态化）
+fn print_one(item: &impl Summarizable) {
+    println!("static  => {}", item.summary());
+}
+
+// 动态分发（异构切片多态）
+fn print_all(items: &[&dyn Summarizable]) {
+    for item in items {
+        println!("dynamic => {}", item.summary());
+    }
+}
+
+fn main() {
+    let a = Article { title: "Rust 所有权指南".into(), words: 3200 };
+    let r = Release { version: "rust-forge v2.0".into() };
+    print_one(&a);
+    print_all(&[&a, &r]);
+}
+`
+    },
+    {
       id: "iterators",
       label: "迭代器管线",
       code: `use std::collections::BTreeMap;
@@ -210,6 +252,19 @@ fn main() {
       note: "函数末行多加分号会让返回类型变成 `()`，触发 `E0308`。"
     },
     {
+      cat: "basics",
+      tag: "derive / fmt",
+      title: "常用派生宏与格式占位符",
+      code: [
+        "#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]",
+        "struct Point { x: i32, y: i32 }",
+        'println!("{p:?}");   // 单行 Debug 输出',
+        'println!("{p:#?}");  // 缩进美化 Debug 输出',
+        'println!("{val:.2}"); // 保留两位小数'
+      ].join("\n"),
+      note: "只含栈标量的结构体可派生 `Copy`；含 `String`/`Vec` 时派生 `Clone` 即可。"
+    },
+    {
       cat: "ownership",
       tag: "Move / Copy",
       title: "所有权转移与显式克隆",
@@ -246,6 +301,20 @@ fn main() {
         "let rev: String = s.chars().rev().collect();"
       ].join("\n"),
       note: "函数只读参数优先写 `&str` / `&[T]`，自动兼容 `&String` 与 `&Vec<T>`。"
+    },
+    {
+      cat: "ownership",
+      tag: "rustc 报错",
+      title: "高频编译器报错速译与修复招式",
+      code: [
+        "// E0382 已 Move     -> 改传 &T 借用，或真正需副本时 .clone()",
+        "// E0596 缺 mut      -> 变量绑定 let mut 与签名 &mut 两处都要加",
+        "// E0502 读写冲突     -> 先算出独立值结束读锁，再 push/修改容器",
+        "// E0308 类型不匹配   -> 检查函数末行是否误加分号导致返回 ()",
+        "// E0106 缺生命周期   -> 双输入引用返引用时标注 <'a>",
+        "// E0373 线程借用风险 -> thread::spawn(move || { ... }) 移交所有权"
+      ].join("\n"),
+      note: "遇到一连串报错时永远先修第一条，并优先读 `rustc` 蓝色 `help:` 建议。"
     },
     {
       cat: "types",
@@ -287,6 +356,19 @@ fn main() {
         "}"
       ].join("\n"),
       note: "`opt.ok_or(err)?` 可将 `Option<T>` 优雅桥接为 `Result<T, E>`。"
+    },
+    {
+      cat: "types",
+      tag: "类型转换",
+      title: "字符串、切片与数值转换速查",
+      code: [
+        'let owned: String = "rust".to_string(); // &str -> String',
+        "let slice: &str = &owned;               // &String -> &str (Deref)",
+        'let num: i64 = " 42 ".trim().parse()?;  // &str -> 数值 (FromStr)',
+        "let back: String = num.to_string();     // 任意 Display -> String",
+        "let ratio = f64::from(3u32) / 2.0;      // 无损数值提升"
+      ].join("\n"),
+      note: "实现 `FromStr` 后在 `TryFrom<&str>` 中直接委托 `value.parse()` 最受 Clippy 青睐。"
     },
     {
       cat: "traits",
@@ -338,6 +420,19 @@ fn main() {
         "std::thread::spawn(move || { tx.send(sum).unwrap(); });"
       ].join("\n"),
       note: "遍历 `rx` 前别忘了 `drop(tx)` 销毁主线程多余的发送端。"
+    },
+    {
+      cat: "concurrency",
+      tag: "指针与并发",
+      title: "单线程 vs 多线程状态共享选型",
+      code: [
+        "// 唯一所有权堆分配:        Box<T>          (递归类型 / dyn Trait)",
+        "// 单线程多所有者只读:      Rc<T>           (非线程安全，无原子开销)",
+        "// 单线程多所有者可修改:    Rc<RefCell<T>>  (运行期借用检查)",
+        "// 多线程多所有者只读:      Arc<T>          (原子引用计数 Send+Sync)",
+        "// 多线程多所有者可修改:    Arc<Mutex<T>>   (RAII MutexGuard 自动解锁)"
+      ].join("\n"),
+      note: "多线程尽量缩小 `lock()` 守卫的作用域，用完即释放锁以提升吞吐。"
     }
   ];
 
@@ -622,12 +717,18 @@ fn main() {
   function renderMarkdown(markdown) {
     const lines = String(markdown || "").split(/\r?\n/);
     const html = [];
-    let paragraph = [], unorderedList = [], orderedList = [], blockquote = [], tableRows = [];
+    let paragraph = [], unorderedList = [], orderedList = [], orderedStart = 1, blockquote = [], tableRows = [];
     let insideCodeBlock = false, codeBlockLang = "", codeBlockContent = [];
 
     const flushParagraph = () => { if (paragraph.length) { html.push(`<p>${inlineCode(paragraph.join(" "))}</p>`); paragraph = []; } };
     const flushUnorderedList = () => { if (unorderedList.length) { html.push(`<ul>${unorderedList.map((i) => `<li>${inlineCode(i)}</li>`).join("")}</ul>`); unorderedList = []; } };
-    const flushOrderedList = () => { if (orderedList.length) { html.push(`<ol>${orderedList.map((i) => `<li>${inlineCode(i)}</li>`).join("")}</ol>`); orderedList = []; } };
+    const flushOrderedList = () => {
+      if (!orderedList.length) return;
+      const startAttr = orderedStart > 1 ? ` start="${orderedStart}"` : "";
+      html.push(`<ol${startAttr}>${orderedList.map((i) => `<li>${inlineCode(i)}</li>`).join("")}</ol>`);
+      orderedList = [];
+      orderedStart = 1;
+    };
     const flushBlockquote = () => {
       if (!blockquote.length) return;
       const m = blockquote[0].match(/^\[!(WARN|TIP)\]\s*(.*)$/i);
@@ -647,7 +748,7 @@ fn main() {
       const headers = parseCells(tableRows[0]);
       const bodyStart = /^\|?[\s:-]+\|[\s|:-]*$/.test(tableRows[1]) ? 2 : 1;
       const bodyRows = tableRows.slice(bodyStart).map(parseCells);
-      html.push(`<table class="lesson-table"><thead><tr>${headers.map((h) => `<th>${inlineCode(h)}</th>`).join("")}</tr></thead><tbody>${bodyRows.map((c) => `<tr>${c.map((v) => `<td>${inlineCode(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      html.push(`<div class="table-wrap"><table class="lesson-table"><thead><tr>${headers.map((h) => `<th>${inlineCode(h)}</th>`).join("")}</tr></thead><tbody>${bodyRows.map((c) => `<tr>${c.map((v) => `<td>${inlineCode(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
       tableRows = [];
     };
     const flushAll = () => { flushParagraph(); flushUnorderedList(); flushOrderedList(); flushBlockquote(); if (tableRows.length) flushTable(); };
@@ -682,7 +783,13 @@ fn main() {
       const ul = trimmed.match(/^-\s+(.+)$/);
       if (ul) { flushParagraph(); flushOrderedList(); unorderedList.push(ul[1]); continue; }
       const ol = trimmed.match(/^(\d+)\.\s+(.+)$/);
-      if (ol) { flushParagraph(); flushUnorderedList(); orderedList.push(ol[2]); continue; }
+      if (ol) {
+        flushParagraph();
+        flushUnorderedList();
+        if (!orderedList.length) orderedStart = Number(ol[1]) || 1;
+        orderedList.push(ol[2]);
+        continue;
+      }
       flushUnorderedList(); flushOrderedList(); paragraph.push(trimmed);
     }
     flushAll();
@@ -871,6 +978,14 @@ fn main() {
 
     const isFix = lesson.challengeType === "fix";
     const taskTitle = isFix ? `修错挑战 · 征服 ${lesson.expectedStarterError || "借用检查器"}` : "本章任务";
+    const hintBodyHtml = Array.isArray(lesson.hints) && lesson.hints.length > 0
+      ? `<ol class="hint-step-list">${lesson.hints.map((step, i) => `
+          <li class="hint-step-item">
+            <span class="hint-step-num">${String(i + 1).padStart(2, "0")}</span>
+            <span>${inlineCode(step)}</span>
+          </li>
+        `).join("")}</ol>`
+      : `<p class="hint-copy">${inlineCode(lesson.hint || "")}</p>`;
 
     lessonArticle.innerHTML = `
       <div class="lesson-facts">
@@ -892,12 +1007,12 @@ fn main() {
         <summary>
           <span class="hint-summary-left">
             <span class="hint-badge">提示</span>
-            <span>展开解题思路</span>
+            <span>展开分步解题思路</span>
           </span>
           ${chevronDownSvg}
         </summary>
         <div class="disclosure-body">
-          <p class="hint-copy">${inlineCode(lesson.hint || "")}</p>
+          ${hintBodyHtml}
         </div>
       </details>
       <section class="viz-card" id="vizMount" aria-label="交互式内存与所有权透视镜"></section>
@@ -1056,8 +1171,19 @@ fn main() {
 
   function renderAnswerContent(lesson) {
     if (copyAnswerBtn) { copyAnswerBtn.textContent = "复制代码"; copyAnswerBtn.classList.remove("is-copied"); }
+    const notes = Array.isArray(lesson.solutionNotes) && lesson.solutionNotes.length > 0
+      ? lesson.solutionNotes
+      : [lesson.hint || "参考下面的地道实现完成当前章节。"];
+    const notesHtml = `
+      <div class="answer-notes">
+        <strong class="answer-notes-title">实现解析与地道要点</strong>
+        <ul class="answer-note-list">
+          ${notes.map((n) => `<li>${inlineCode(n)}</li>`).join("")}
+        </ul>
+      </div>
+    `;
     answerContent.innerHTML = `
-      <p>${inlineCode(lesson.hint || "参考下面的地道实现完成当前章节。")}</p>
+      ${notesHtml}
       <div class="code-example">
         <div class="code-example-bar"><span class="code-example-lang">Rust · main.rs（Clippy 零警告参考）</span></div>
         <pre><code>${highlightRust(lesson.answerCode || "")}</code></pre>
@@ -1232,6 +1358,12 @@ fn main() {
       [/E0277/, "E0277 未满足 Trait 约束：该类型尚未实现所需 Trait（混算请显式 as f64，或补全 impl Trait）。"],
       [/E0004/, "E0004 match 未穷尽：请补齐所有枚举变体的匹配分支。"],
       [/E0507/, "E0507 无法从借用中移出所有权：对引用字段请借用、Copy 或使用 .clone()。"],
+      [/E0072/, "E0072 递归类型大小无限：自嵌套枚举或结构体需要用 Box<Self> 固定栈上指针宽度。"],
+      [/E0716/, "E0716 临时值提前释放：先用 let 变量绑定临时结果，再借用它的引用。"],
+      [/E0621/, "E0621 需要显式生命周期标注：请确认输入与输出引用的 'a 标注相互匹配。"],
+      [/E0521/, "E0521 借用数据逃逸出函数或线程：请改用拥有所有权的类型或 move 移交所有权。"],
+      [/E0046/, "E0046 Trait 实现不完整：请补齐该 Trait 声明的全部必需方法或关联类型。"],
+      [/E0369/, "E0369 运算符未为该类型实现：检查左右操作数类型是否一致，或添加相应 Trait 约束。"],
       [/E0425/, "E0425 未找到名称：检查变量、函数名拼写与 use 导入。"]
     ];
     for (const [pattern, hint] of rules) {
@@ -1771,6 +1903,8 @@ fn main() {
   // Sheets (Cheatsheet & Confirm)
   function renderCheatsheet(category = activeCheatsheetCat) {
     activeCheatsheetCat = category;
+    const allCountBadge = cheatsheetTabs?.querySelector(".cheat-tab-count");
+    if (allCountBadge) allCountBadge.textContent = String(RUST_CHEATSHEET.length);
     cheatsheetTabs.querySelectorAll(".cheat-tab").forEach((tab) => {
       const sel = tab.dataset.cat === category;
       tab.classList.toggle("is-active", sel);

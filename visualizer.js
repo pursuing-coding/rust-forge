@@ -165,6 +165,172 @@ const RustVisualizer = (() => {
       ]
     },
 
+    // Stage 3 (Ch 13): Option<T> Null-Safety & Short-Circuit Chain
+    option_chain: {
+      badge: "空值安全",
+      title: "Option<T> 链式解包与 ? 零开销短路（告别 Null）",
+      code: [
+        'let (_, email) = users.iter().find(|(u, _)| *u == name)?;',
+        "let (_, domain) = (*email)?.split_once('@')?;",
+        "if domain.is_empty() { return None; }",
+        "Some(domain) // 仅在全链路非空时产出 Some(&str)"
+      ],
+      steps: [
+        {
+          line: 1,
+          note: "users.iter().find(...) 返回 Option<&(&str, Option<&str>)>：找不到用户时 ? 直接短路返回 None，绝不解引用空指针。",
+          stack: [
+            { id: "s1", name: "find(name)", type: "Option<&_>", val: 'Some(("ada", Some(...)))', state: "active", tag: "命中 Some" }
+          ],
+          heap: [
+            { id: "h1", title: "Option<&T> 内存布局", cells: ["非空=指针", "None=0x0", "0 字节开销"], state: "static" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "own", label: "Niche 优化" }]
+        },
+        {
+          line: 2,
+          note: "对嵌套的 email: Option<&str> 再做一次 ?，接着调用 split_once('@') 零拷贝切出域名切片；若邮箱为 None 或缺少 '@' 会立刻短路。",
+          stack: [
+            { id: "s1", name: "*email", type: "Option<&str>", val: 'Some("ada@rust.org")', state: "borrow", tag: "解包成功" },
+            { id: "s2", name: "split_once('@')", type: "Option<(&str,&str)>", val: '("ada", "rust.org")', state: "borrow", tag: "零拷贝切片" }
+          ],
+          heap: [
+            { id: "h1", title: "原始邮箱切片", cells: ["ada", "@", "rust.org"], state: "borrow" }
+          ],
+          arrows: [{ from: "s2", to: "h1", kind: "borrow", label: "指向后半段" }]
+        },
+        {
+          line: 3,
+          note: "边界防御：即使输入是 \"a@\" 也能通过 split_once，但 domain 为空串——显式拦截并返回 None。",
+          stack: [
+            { id: "s1", name: "domain", type: "&str", val: '"rust.org" (非空)', state: "active", tag: "通过校验" },
+            { id: "s2", name: '反例 "a@"', type: 'domain == ""', val: "提前返回 None", state: "error", tag: "拦截空域名" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 4,
+          note: "最终产出 Some(\"rust.org\")；调用方在拿到结果前，编译器强制要求显式处理 None 分支。",
+          stack: [
+            { id: "s1", name: "返回值", type: "Option<&'a str>", val: 'Some("rust.org")', state: "borrow", tag: "类型安全 ✓" }
+          ],
+          heap: [],
+          arrows: []
+        }
+      ]
+    },
+
+    // Stage 5 (Ch 21): Closure Capture & Fn / FnMut / FnOnce
+    closures_capture: {
+      badge: "闭包捕获",
+      title: "匿名闭包结构体：&T (Fn)、&mut T (FnMut) 与 move",
+      code: [
+        "let limit = 5;",
+        "let pred = |&n: &i32| n > limit;   // 自动只读借用 -> Fn",
+        "let mut sum = 0; let mut acc = |x| sum += x; // -> FnMut",
+        "fn make_adder(delta: i32) -> impl Fn(i32) -> i32 { move |n| n + delta }"
+      ],
+      steps: [
+        {
+          line: 1,
+          note: "每个闭包都会被编译器生成为独一无二的匿名结构体，结构体字段就是它从外层环境捕获的变量。",
+          stack: [
+            { id: "s1", name: "limit", type: "i32", val: "5", state: "normal", tag: "外层变量" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 2,
+          note: "pred 只读取 limit，编译器按最小权限捕获 &limit——因此 pred 实现 Fn，可被安全并发、多次调用。",
+          stack: [
+            { id: "s1", name: "limit", type: "i32", val: "5", state: "normal", tag: "只读借出" },
+            { id: "s2", name: "pred 匿名结构体", type: "impl Fn", val: "字段: { limit: &i32 }", state: "borrow", tag: "Fn (&self)" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 3,
+          note: "acc 需要修改外层 sum，编译器自动捕获 &mut sum，因此 acc 实现 FnMut（调用前变量本身必须标 mut）。",
+          stack: [
+            { id: "s1", name: "mut sum", type: "i32", val: "0 -> 持续累加", state: "mut", tag: "被可变借用" },
+            { id: "s2", name: "mut acc", type: "impl FnMut", val: "字段: { sum: &mut i32 }", state: "mut", tag: "FnMut (&mut self)" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 4,
+          note: "返回逃逸闭包必须加 move 接管 delta 所有权；由于闭包体只读 delta 而不消费它，依然实现完整的 Fn！",
+          stack: [
+            { id: "s1", name: "add5 匿名结构体", type: "impl Fn(i32)->i32", val: "字段: { delta: 5 }", state: "active", tag: "move 但仍是 Fn" }
+          ],
+          heap: [
+            { id: "h1", title: "可无限次调用", cells: ["add5(10)=15", "apply_twice(3)=13"], state: "owned" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "own", label: "自有状态" }]
+        }
+      ]
+    },
+
+    // Stage 5 (Ch 23): Newtype Pattern & Parse, Don't Validate
+    newtype_parse: {
+      badge: "类型不变量",
+      title: "Newtype 模式：入口一次性校验，下游永远可信",
+      code: [
+        'let raw = "  Ada@Rust.Org ";         // 任意未校验 &str',
+        "let email = Email::try_from(raw)?;   // 入口唯一校验闸门",
+        "println!(\"{email}\");                 // Display -> ada@rust.org",
+        "let host: &str = email.domain();     // 下游无需重复查 '@'"
+      ],
+      steps: [
+        {
+          line: 1,
+          note: "原始用户输入 &str 可能含前后空白、大小写混杂或根本缺少 '@'，绝不能直接当合法邮箱在业务层流转。",
+          stack: [
+            { id: "s1", name: "raw", type: "&str", val: '"  Ada@Rust.Org "', state: "mut", tag: "未校验输入" }
+          ],
+          heap: [],
+          arrows: []
+        },
+        {
+          line: 2,
+          note: "Email(String) 隐藏内部字段，强制经由 FromStr / TryFrom 校验：拦空白、查唯一 '@'、验域名并转小写。",
+          stack: [
+            { id: "s1", name: "TryFrom 闸门", type: "Result<Email, EmailError>", val: "校验通过 -> Ok(Email)", state: "active", tag: "Parse 校验" }
+          ],
+          heap: [
+            { id: "h1", title: "校验规则集", cells: ["无空白", "唯一 '@'", "合法域名"], state: "static" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "own", label: "一次性把关" }]
+        },
+        {
+          line: 3,
+          note: "构造成功后的 Email 在内存布局上与裸 String 完全等价（零额外字节），实现 Display 后直接融入 println!。",
+          stack: [
+            { id: "s1", name: "email", type: "Email (Newtype)", val: "零成本封装 String", state: "borrow", tag: "合法担保 ✓" }
+          ],
+          heap: [
+            { id: "h1", title: "标准化堆缓冲", cells: ["ada", "@", "rust.org"], state: "owned" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "own", label: "拥有" }]
+        },
+        {
+          line: 4,
+          note: "下游函数只要接收 &Email，编译器即保证它 100% 合法，email.domain() 零拷贝直接切片返回 \"rust.org\"。",
+          stack: [
+            { id: "s1", name: "host", type: "&str", val: '"rust.org"', state: "borrow", tag: "零拷贝借用" }
+          ],
+          heap: [
+            { id: "h1", title: "标准化堆缓冲", cells: ["ada", "@", "rust.org"], state: "borrow" }
+          ],
+          arrows: [{ from: "s1", to: "h1", kind: "borrow", label: "只读切片" }]
+        }
+      ]
+    },
+
     // Stage 4 (Ch 16–17): Vec & HashMap Entry API
     vec_hashmap: {
       badge: "高频集合",
@@ -1226,9 +1392,9 @@ const RustVisualizer = (() => {
     1: "compile_pipeline", 2: "immutability",
     3: "stack_layout", 4: "expr_eval", 5: "expr_eval",
     6: "move_copy", 7: "borrow_locks", 8: "slices", 9: "nll_conflict", 10: "slices",
-    11: "struct_methods", 12: "enum_adt", 13: "result_railway", 14: "result_railway", 15: "result_railway",
+    11: "struct_methods", 12: "enum_adt", 13: "option_chain", 14: "result_railway", 15: "result_railway",
     16: "vec_hashmap", 17: "vec_hashmap", 18: "trait_dispatch", 19: "trait_dispatch", 20: "lifetimes",
-    21: "iterators", 22: "iterators", 23: "struct_methods", 24: "smart_pointers", 25: "concurrency",
+    21: "closures_capture", 22: "iterators", 23: "newtype_parse", 24: "smart_pointers", 25: "concurrency",
     26: "iterators", 27: "task_engine", 28: "task_engine"
   };
 
