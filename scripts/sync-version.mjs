@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const assets = ["styles.css", "course-data.js", "visualizer.js", "drafts.js", "editor-caret.js", "app.js"];
+const assets = ["favicon.svg", "styles.css", "course-data.js", "visualizer.js", "drafts.js", "editor-caret.js", "app.js"];
 
 const hash = crypto.createHash("sha256");
 for (const file of assets) {
